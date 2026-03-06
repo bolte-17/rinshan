@@ -3,7 +3,7 @@ defmodule RinshanWeb.Components do
 
   embed_templates "*", root: Application.app_dir(:rinshan, "priv/static_pages")
 
-  @site_data Application.get_env(:rinshan, :site).data
+  @site_data Application.compile_env(:rinshan, :site).data
 
   def logo(assigns) do
     ~H"""

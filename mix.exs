@@ -68,7 +68,8 @@ defmodule Rinshan.MixProject do
       {:bandit, "~> 1.5"},
       {:nimble_publisher, "~> 1.1"},
       {:mdex, "~> 0.11.6"},
-      {:html_entities, "~> 0.5.2"}
+      {:html_entities, "~> 0.5.2"},
+      {:recase, "~> 0.9.1"}
     ]
   end
 

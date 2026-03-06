@@ -7,7 +7,7 @@ import Config
 # Run `mix help test` for more information.
 config :rinshan, Rinshan.Repo,
   username: "postgres",
-  password: "postgres",
+  password: "example",
   hostname: "localhost",
   database: "rinshan_test#{System.get_env("MIX_TEST_PARTITION")}",
   pool: Ecto.Adapters.SQL.Sandbox,

@@ -19,6 +19,21 @@ defmodule RinshanWeb.Router do
 
     get "/", PageController, :home
 
+    live "/leaderboards", LeaderboardLive.Index, :index
+    live "/leaderboards/new", LeaderboardLive.Form, :new
+    live "/leaderboards/:id", LeaderboardLive.Show, :show
+    live "/leaderboards/:id/edit", LeaderboardLive.Form, :edit
+
+    live "/players", PlayerLive.Index, :index
+    live "/players/new", PlayerLive.Form, :new
+    live "/players/:id", PlayerLive.Show, :show
+    live "/players/:id/edit", PlayerLive.Form, :edit
+
+    live "/games", GameLive.Index, :index
+    live "/games/new", GameLive.Form, :new
+    live "/games/:id", GameLive.Show, :show
+    live "/games/:id/edit", GameLive.Form, :edit
+
     for route <- RinshanWeb.StaticPages.routes() do
       get "/#{route}", PageController, :static_page,
         as: route,
