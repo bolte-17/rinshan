@@ -7,6 +7,8 @@ defmodule Rinshan.Records.Leaderboard do
     field :sheets_id, :string
 
     field :ruleset, Ecto.Enum, values: [:qcr_2026, :qcr_2025, :wrc_2025]
+    field :type, Ecto.Enum, values: [:club, :friendly, :tournament]
+    field :year, :integer
 
     timestamps(type: :utc_datetime)
   end

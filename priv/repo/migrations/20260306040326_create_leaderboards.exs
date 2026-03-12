@@ -6,6 +6,8 @@ defmodule Rinshan.Repo.Migrations.CreateLeaderboards do
       add :name, :string
       add :sheets_id, :string
       add :ruleset, :string
+      add :type, :string
+      add :year, :integer
 
       timestamps(type: :utc_datetime)
     end

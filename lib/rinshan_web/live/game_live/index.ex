@@ -2,6 +2,7 @@ defmodule RinshanWeb.GameLive.Index do
   use RinshanWeb, :live_view
 
   alias Rinshan.Records
+  alias Rinshan.Records.Score
 
   @impl true
   def render(assigns) do
@@ -16,7 +17,34 @@ defmodule RinshanWeb.GameLive.Index do
         </:actions>
       </.header>
 
-      <.table
+      <div class="grid xl:grid-cols-2 gap-8 justify-center-safe">
+        <div :for={{_, game} <- @streams.games} class="card card-md w-128">
+          <div class="card-body">
+            <h2 class="card-title">
+              {"#{display_game_mode(game)} - #{DateTime.to_string(game.played_at)}"}
+            </h2>
+            <div class="grid grid-cols-2 grid-rows-2 grid-flow-col gap-2 max-w-s">
+              <div
+                :for={
+                  {score, idx} <-
+                    game.scores |> Enum.sort_by(& &1.points, :desc) |> Enum.with_index(1)
+                }
+                class="flex px-2 gap-2 rounded-lg bg-gray-200/50"
+              >
+                <span class="w-6">{ordinal(idx)}</span>
+                <.link :if={score.player} navigate={~p"/players/#{score.player.id}"}>
+                  {score.player.name}
+                </.link>
+                <%!-- <span>({display_skill({score.skill_mu, score.skill_sigma})})</span> --%>
+                <span class="flex-grow text-right">{score.points}</span>
+                <span class="w-8 text-right">{Score.score_with_uma(%{score | game: game})}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <%!-- <.table
         id="games"
         rows={@streams.games}
         row_click={fn {_id, game} -> JS.navigate(~p"/games/#{game}") end}
@@ -39,9 +67,34 @@ defmodule RinshanWeb.GameLive.Index do
             Delete
           </.link>
         </:action>
-      </.table>
+      </.table> --%>
     </Layouts.app>
     """
+  end
+
+  defp display_game_mode(%{player_count: player_count, rounds: rounds}) do
+    round_term =
+      case rounds do
+        1 -> "東 East-Only"
+        2 -> "南 East-South"
+      end
+
+    player_count_str =
+      case player_count do
+        3 -> "三 3-Player"
+        4 -> "四 4-Player"
+      end
+
+    "#{player_count_str} #{round_term}"
+  end
+
+  defp ordinal(i) do
+    case i do
+      1 -> "1st"
+      2 -> "2nd"
+      3 -> "3rd"
+      4 -> "4th"
+    end
   end
 
   @impl true

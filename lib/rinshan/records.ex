@@ -6,7 +6,7 @@ defmodule Rinshan.Records do
   import Ecto.Query, warn: false
   alias Rinshan.Repo
 
-  alias Rinshan.Records.Game
+  alias Rinshan.Records.{Game, Score}
 
   @doc """
   Returns the list of games.
@@ -18,7 +18,9 @@ defmodule Rinshan.Records do
 
   """
   def list_games do
-    Repo.all(Game)
+    Game
+    |> preload(leaderboard: [], scores: ^{Score.with_rank(), [:player]})
+    |> Repo.all()
   end
 
   @doc """

@@ -69,7 +69,9 @@ defmodule Rinshan.MixProject do
       {:nimble_publisher, "~> 1.1"},
       {:mdex, "~> 0.11.6"},
       {:html_entities, "~> 0.5.2"},
-      {:recase, "~> 0.9.1"}
+      {:recase, "~> 0.9.1"},
+      {:elixir_google_spreadsheets, "~> 0.4.0"},
+      {:tz, "~> 0.28"}
     ]
   end
 

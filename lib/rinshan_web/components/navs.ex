@@ -48,13 +48,13 @@ defmodule RinshanWeb.Navs do
   defp nav_links(assigns) do
     ~H"""
     <li><.link navigate="/" class="link link-hover">Home</.link></li>
-    <%!-- <li><.link to="/leaderboard" class="link link-hover">Leaderboard</.link></li> --%>
+    <li><.link navigate="/leaderboards" class="link link-hover">Leaderboard</.link></li>
     <li :for={page <- RinshanWeb.StaticPages.all_pages()} :if={page.navlink > 0}>
       <.link navigate={"/#{page.route}"} class="link link-hover capitalize">{page.title}</.link>
     </li>
     <li>
       <Components.social_link social="discord" class="link link-hover">
-        Join Us
+        Join&nbsp;Us
       </Components.social_link>
     </li>
     """

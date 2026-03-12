@@ -13,12 +13,8 @@ config :rinshan,
   site: %{
     data: %{
       links: %{
-        club_leaderboard:
-          "https://docs.google.com/spreadsheets/d/176ezXMI8H9plaY6Q6-NHz2pvv5jGtADY0IPp9n5XdxQ/edit?usp=sharing",
         club_leaderboard_embed_src:
           "https://docs.google.com/spreadsheets/d/e/2PACX-1vTA2BvxvFaaRL68uh_bR1oi8jo2r5FN5ji-QuXWtOSykmbJj9ZvS8HUTpYFaY5setgLeu7au5MrOrRj/pubhtml?gid=1085436586&amp;single=true&amp;widget=true&amp;headers=false",
-        friendly_leaderboard:
-          "https://docs.google.com/spreadsheets/d/1jG28HsojMgWtgtcqgSazYlazEk1GorTd99VUAR-z89s/edit?usp=sharing",
         friendly_leaderboard_embed_src:
           "https://docs.google.com/spreadsheets/d/e/2PACX-1vTYs-TaLGTZ0EAOYUJwFiMKymJ2DibcfCM9Y-YeXMeWq2pKA6En7y5DrnJa0k5hlLGfJngiExLa6SUQ/pubhtml?gid=1085436586&amp;single=true&amp;widget=true&amp;headers=false",
         calendar_embed_src:
@@ -96,6 +92,17 @@ config :phoenix, :json_library, Jason
 
 # Markdown templates (see: https://elixirforum.com/t/heex-inside-of-standalone-markdown-templates-a-guide/69288)
 config :phoenix, :template_engines, md: RinshanWeb.MdEngine
+
+config :elixir, :time_zone_database, Tz.TimeZoneDatabase
+
+config :elixir_google_spreadsheets, :client,
+  request_workers: 50,
+  max_demand: 100,
+  max_interval: :timer.minutes(1),
+  interval: 100,
+  result_timeout: :timer.minutes(10),
+  # See Finch request options
+  request_opts: []
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.
