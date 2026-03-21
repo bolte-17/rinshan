@@ -6,7 +6,7 @@ defmodule Rinshan.Records do
   import Ecto.Query, warn: false
   alias Rinshan.Repo
 
-  alias Rinshan.Records.{Game, Score}
+  alias Rinshan.Records.{Game, Score, Leaderboard}
 
   @doc """
   Returns the list of games.
@@ -19,7 +19,14 @@ defmodule Rinshan.Records do
   """
   def list_games do
     Game
-    |> preload(leaderboard: [], scores: ^{Score.with_rank(), [:player]})
+    |> preload(leaderboard: [], scores: [:player])
+    |> Repo.all()
+  end
+
+  def recent_games do
+    Game
+    |> preload(leaderboard: [], scores: [:player])
+    |> order_by(desc: :played_at)
     |> Repo.all()
   end
 
@@ -39,20 +46,9 @@ defmodule Rinshan.Records do
   """
   def get_game!(id), do: Repo.get!(Game, id)
 
-  @doc """
-  Creates a game.
-
-  ## Examples
-
-      iex> create_game(%{field: value})
-      {:ok, %Game{}}
-
-      iex> create_game(%{field: bad_value})
-      {:error, %Ecto.Changeset{}}
-
-  """
-  def create_game(attrs) do
-    %Game{}
+  def create_game(%Leaderboard{} = leaderboard, attrs) do
+    leaderboard
+    |> Ecto.build_assoc(:games)
     |> Game.changeset(attrs)
     |> Repo.insert()
   end
@@ -212,7 +208,7 @@ defmodule Rinshan.Records do
 
   """
   def list_leaderboards do
-    Repo.all(Leaderboard)
+    Repo.all(from Leaderboard, preload: :ruleset)
   end
 
   @doc """
@@ -229,7 +225,17 @@ defmodule Rinshan.Records do
       ** (Ecto.NoResultsError)
 
   """
-  def get_leaderboard!(id), do: Repo.get!(Leaderboard, id)
+  def get_leaderboard!(id),
+    do: Repo.get!(Leaderboard |> preload(:ruleset), id)
+
+  def get_leaderboard_rankings(%Leaderboard{id: id}, player_count \\ nil) do
+    get_leaderboard_rankings(id, player_count)
+  end
+
+  def get_leaderboard_rankings(leaderboard_id, player_count) do
+    Leaderboard.Query.players_ranked(leaderboard_id, player_count)
+    |> Repo.all()
+  end
 
   @doc """
   Creates a leaderboard.

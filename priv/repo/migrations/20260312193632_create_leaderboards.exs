@@ -3,11 +3,12 @@ defmodule Rinshan.Repo.Migrations.CreateLeaderboards do
 
   def change do
     create table(:leaderboards) do
-      add :name, :string
+      add :name, :string, null: false
       add :sheets_id, :string
-      add :ruleset, :string
       add :type, :string
       add :year, :integer
+
+      add :ruleset_id, references(:rulesets, on_delete: :restrict), null: false
 
       timestamps(type: :utc_datetime)
     end

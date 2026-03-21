@@ -9,7 +9,7 @@ defmodule RinshanWeb.GameLive.Index do
     ~H"""
     <Layouts.app flash={@flash}>
       <.header>
-        Listing Games
+        Recent Games
         <:actions>
           <.button variant="primary" navigate={~p"/games/new"}>
             <.icon name="hero-plus" /> New Game
@@ -20,8 +20,8 @@ defmodule RinshanWeb.GameLive.Index do
       <div class="grid xl:grid-cols-2 gap-8 justify-center-safe">
         <div :for={{_, game} <- @streams.games} class="card card-md w-128">
           <div class="card-body">
-            <h2 class="card-title">
-              {"#{display_game_mode(game)} - #{DateTime.to_string(game.played_at)}"}
+            <h2 class="card-title flex justify-between">
+              <span>{"#{display_game_mode(game)}"}</span> <.timestamp datetime={game.played_at} />
             </h2>
             <div class="grid grid-cols-2 grid-rows-2 grid-flow-col gap-2 max-w-s">
               <div
@@ -37,7 +37,7 @@ defmodule RinshanWeb.GameLive.Index do
                 </.link>
                 <%!-- <span>({display_skill({score.skill_mu, score.skill_sigma})})</span> --%>
                 <span class="flex-grow text-right">{score.points}</span>
-                <span class="w-8 text-right">{Score.score_with_uma(%{score | game: game})}</span>
+                <span class="w-8 text-right">{score.plus_minus_tenths / 10.0}</span>
               </div>
             </div>
           </div>
@@ -102,7 +102,7 @@ defmodule RinshanWeb.GameLive.Index do
     {:ok,
      socket
      |> assign(:page_title, "Listing Games")
-     |> stream(:games, list_games())}
+     |> stream(:games, Records.recent_games())}
   end
 
   @impl true
@@ -111,9 +111,5 @@ defmodule RinshanWeb.GameLive.Index do
     {:ok, _} = Records.delete_game(game)
 
     {:noreply, stream_delete(socket, :games, game)}
-  end
-
-  defp list_games() do
-    Records.list_games()
   end
 end

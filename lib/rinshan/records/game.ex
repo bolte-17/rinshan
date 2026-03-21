@@ -21,5 +21,6 @@ defmodule Rinshan.Records.Game do
     game
     |> cast(attrs, [:player_count, :rounds, :leftover_points, :played_at])
     |> validate_required([:player_count, :rounds, :leftover_points, :played_at])
+    |> cast_assoc(:scores)
   end
 end

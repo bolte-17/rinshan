@@ -339,6 +339,7 @@ defmodule RinshanWeb.CoreComponents do
       </.table>
   """
   attr :id, :string, required: true
+  attr :class, :string, default: "table-zebra"
   attr :rows, :list, required: true
   attr :row_id, :any, default: nil, doc: "the function for generating the row id"
   attr :row_click, :any, default: nil, doc: "the function for handling phx-click on each row"
@@ -356,11 +357,18 @@ defmodule RinshanWeb.CoreComponents do
   def table(assigns) do
     assigns =
       with %{rows: %Phoenix.LiveView.LiveStream{}} <- assigns do
-        assign(assigns, row_id: assigns.row_id || fn {id, _item} -> id end)
+        assign(assigns,
+          row_id:
+            assigns.row_id ||
+              fn
+                {id, _item} -> id
+                %{id: id, __struct__: struct} -> "#{Recase.to_kebab(struct)}"
+              end
+        )
       end
 
     ~H"""
-    <table class="table table-zebra">
+    <table class={"table " <> @class}>
       <thead>
         <tr>
           <th :for={col <- @col}>{col[:label]}</th>
@@ -376,12 +384,22 @@ defmodule RinshanWeb.CoreComponents do
             phx-click={@row_click && @row_click.(row)}
             class={@row_click && "hover:cursor-pointer"}
           >
-            {render_slot(col, @row_item.(row))}
+            {render_slot(
+              col,
+              @row_item.(
+                if is_struct(@rows, Phoenix.LiveView.LiveStream), do: elem(row, 1), else: row
+              )
+            )}
           </td>
           <td :if={@action != []} class="w-0 font-semibold">
             <div class="flex gap-4">
               <%= for action <- @action do %>
-                {render_slot(action, @row_item.(row))}
+                {render_slot(
+                  action,
+                  @row_item.(
+                    if is_struct(@rows, Phoenix.LiveView.LiveStream), do: elem(row, 1), else: row
+                  )
+                )}
               <% end %>
             </div>
           </td>
@@ -494,5 +512,23 @@ defmodule RinshanWeb.CoreComponents do
   """
   def translate_errors(errors, field) when is_list(errors) do
     for {^field, {msg, opts}} <- errors, do: translate_error({msg, opts})
+  end
+
+  def ok(thing) do
+    {:ok, thing}
+  end
+
+  def struct_name(%{__struct__: module}) do
+    module |> to_string() |> String.split(".") |> List.last() |> Recase.to_kebab()
+  end
+
+  attr :datetime, DateTime
+
+  def timestamp(assigns) do
+    ~H"""
+    <time datetime={DateTime.to_iso8601(@datetime)}>
+      {Calendar.strftime(@datetime, "%b %-d @ %-I:%M %p")}
+    </time>
+    """
   end
 end

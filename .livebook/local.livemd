@@ -3,9 +3,9 @@
 ## Section
 
 ```elixir
-leaderboards = Rinshan.Repo.all(Rinshan.Records.Leaderboard)
+leaderboards = Rinshan.Repo.all(Rinshan.Records.Leaderboard) |> Rinshan.Repo.preload(:ruleset)
 
-leaderboards |> Enum.map(&Map.take(&1, [:name, :sheets_id, :year, :type]))
+leaderboards |> Enum.map(&Map.take(&1, [:name, :sheets_id, :year, :type, :ruleset]))
 ```
 
 ```elixir
@@ -13,7 +13,12 @@ fetch_sheet = fn %Rinshan.Records.Leaderboard{sheets_id: sheets_id}, sheet_name 
   with {:ok, pid} <- GSS.Spreadsheet.Supervisor.spreadsheet(sheets_id),
     {:ok, [headers | rows]} = GSS.Spreadsheet.fetch(pid, sheet_name) do
     rows
-    |> Enum.map(fn row -> Enum.zip(headers, row) |> Map.new() end)
+    |> Enum.map(fn row -> 
+      headers
+      |> Enum.map(&Recase.to_snake/1)
+      |> Enum.zip(row)
+      |> Map.new() 
+    end)
   end
 end
 ```
@@ -22,80 +27,84 @@ end
 fetch_players = fn ->   
   for leaderboard <- leaderboards |> Enum.sort_by(& &1.year, :desc) do
     fetch_sheet.(leaderboard, "Registry")
-      |> Enum.map(fn %{
-          "Discord ID" => discord_id,
-          "Name" => name,
-          "Paid Membership" => paid
-        } -> 
-        %Rinshan.Records.Player{
-          name: name,
-          discord_id: discord_id,
-          paid_through: if(paid == "yes", do: Date.new!(leaderboard.year, 12, 31))
-        }
+      |> Enum.map(fn row -> 
+        {paid, row} = Map.pop!(row, "paid_membership")
+        if paid == "yes" do
+          row |> Map.put("paid_through", Date.new!(leaderboard.year, 12, 31))
+        else
+          row
+        end
       end)
-    
   end
   |> List.flatten()
-  |> Enum.group_by(& &1.discord_id)
-  |> Enum.map(fn {id, [player | _] = players} -> 
-      %Rinshan.Records.Player{
-        discord_id: id,
-        name: player.name,
-        paid_through: players |> Enum.map(& &1.paid_through) |> Enum.max()
-      }
+  |> Enum.group_by(& &1["discord_id"])
+  |> Enum.map(fn {_, players} ->
+      players |> Enum.reduce(&Map.merge(&2, &1))
     end)
 end
 
+fetch_players.()
 ```
 
 ```elixir
-# Rinshan.Repo.transact(fn -> 
-#   Rinshan.Repo.delete_all(Rinshan.Records.Player)
-#   for player <- fetch_players.() do
-#     Rinshan.Repo.insert!(player)
-#   end
-#   |> then(&{:ok, Enum.count(&1)})
-# end)
+Rinshan.Repo.transact(fn -> 
+  Rinshan.Repo.delete_all(Rinshan.Records.Player)
+  for player <- fetch_players.() do
+    {:ok, _} = Rinshan.Records.create_player(player)
+  end
+  |> then(&{:ok, Enum.count(&1)})
+end)
 ```
 
 ```elixir
 players_by_discord_id = Rinshan.Repo.all(Rinshan.Records.Player) |> Map.new(&{&1.discord_id, &1})
 
+rename_key = fn map, key, new_key, val_mapper -> 
+  {val, map} = Map.pop!(map, key)
+  Map.put(map, new_key, val_mapper.(val))
+end
+
+parse_timestamp = fn timestamp -> 
+  timestamp
+  |> NaiveDateTime.from_iso8601!()
+  |> DateTime.from_naive!("America/New_York")
+end
+
 games_2026 = 
-  for leaderboard <- leaderboards, leaderboard.ruleset == :qcr_2026 do
+  for leaderboard <- leaderboards, leaderboard.year == 2026 do
     scores = fetch_sheet.(leaderboard, "Scores")
       |> Enum.group_by(
-        fn %{"Timestamp" => timestamp} -> 
-          timestamp
-          |> NaiveDateTime.from_iso8601!()
-          |> DateTime.from_naive!("America/New_York")
+        fn %{"timestamp" => timestamp} -> 
+          parse_timestamp.(timestamp)
         end,
-        fn score -> 
-          %Rinshan.Records.Score{
-            player: players_by_discord_id[score["Discord ID"]],
-            points: score["Raw Score"] |> String.to_integer(),
-            chombo: score["Penalty"] |> String.to_integer()
-          }
+        fn score ->
+          score
+          |> rename_key.("raw_score", "points", & &1)
+          |> rename_key.("discord_id", "player_id", &players_by_discord_id[&1].id)
+          |> rename_key.("placement", "rank", & &1)
+          |> rename_key.("final_score", "plus_minus_tenths", &Float.parse(&1) |> elem(0) |> Kernel.*(10) |> round())
+          |> Map.update!("seat", &Recase.to_snake/1)
         end
       )
     fetch_sheet.(leaderboard, "Games")
-      |> Enum.map(fn game -> 
-        [yonma_or_sanma, tonpuu_or_hanchan] = game["Game Type"] |> String.split(" ")
-        timestamp = NaiveDateTime.from_iso8601!(game["Timestamp"]) |> DateTime.from_naive!("America/New_York")
-        %Rinshan.Records.Game{
-          player_count: case yonma_or_sanma do
+      |> Enum.map(fn game ->
+        [yonma_or_sanma, tonpuu_or_hanchan] = game["game_type"] |> String.split(" ")
+        timestamp = parse_timestamp.(game["timestamp"])
+        game
+        |> Map.merge(
+        %{
+          "player_count" => case yonma_or_sanma do
             "Yonma" -> 4
             "Sanma" -> 3
               end,
-          rounds: case tonpuu_or_hanchan do
+          "rounds" => case tonpuu_or_hanchan do
             "Tonpuu" -> 1
             "Hanchan" -> 2
               end,
-          leftover_points: game["Leftover Points"] |> String.to_integer(),
-          played_at: timestamp |> DateTime.shift_zone!("Etc/UTC"),
-          leaderboard: leaderboard,
-          scores: scores[timestamp]
-        }
+          "played_at" => timestamp |> DateTime.shift_zone!("Etc/UTC"),
+          "leaderboard" => leaderboard,
+          "scores" => scores[timestamp]
+        })
       end)
   end
   |> List.flatten()
@@ -103,18 +112,40 @@ games_2026 =
 ```
 
 ```elixir
-# Rinshan.Repo.transact(fn -> 
-#   for game <- games_2026 do
-#     Rinshan.Repo.insert!(game)
-#   end
-#   |> then(&{:ok, Enum.count(&1)})
-# end)
+Rinshan.Repo.transact(fn -> 
+  Rinshan.Repo.delete_all(Rinshan.Records.Score)
+  Rinshan.Repo.delete_all(Rinshan.Records.Game)
+  for game <- games_2026 do
+    {:ok, _} = Rinshan.Records.create_game(game["leaderboard"], game)
+  end
+  |> then(&{:ok, Enum.count(&1)})
+end)
 ```
 
 ```elixir
 club_2026 = 
   leaderboards 
-  |> Enum.find(fn %{ruleset: :qcr_2026, type: :club} -> true; _ -> false end)
+  |> Enum.find(fn %{year: 2026, type: :club} -> true; _ -> false end)
+  |> Rinshan.Repo.preload(games: [scores: :player])
 
+```
+
+```elixir
+import Ecto.Query
+alias Rinshan.Repo
+
+Repo.all(
+  from player in Rinshan.Records.Player,
+    join: score in assoc(player, :scores),
+    join: game in assoc(score, :game),
+    where: game.leaderboard_id == 1 and game.player_count == 4,
+    select: [
+      player: player,
+      score: sum(score.plus_minus_tenths),
+      rank: rank() |> over(order_by: {:desc, sum(score.plus_minus_tenths)})
+    ],
+    group_by: player.id,
+    order_by: [desc: sum(score.plus_minus_tenths)]
+)
 
 ```

@@ -3,12 +3,16 @@ defmodule Rinshan.Repo.Migrations.CreateScores do
 
   def change do
     create table(:scores) do
+      add :seat, :string
+      add :points, :integer
+      add :penalty, :integer
+      add :rank, :integer
+      add :uma, :integer
+      add :plus_minus_x10, :integer
       add :player_id, references(:players, on_delete: :nothing)
       add :game_id, references(:games, on_delete: :nothing)
-      add :points, :integer
-      add :chombo, :integer
-      add :skill_mu, :float
-      add :skill_sigma, :float
+
+      timestamps(type: :utc_datetime)
     end
 
     create index(:scores, [:player_id])

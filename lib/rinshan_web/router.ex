@@ -20,9 +20,9 @@ defmodule RinshanWeb.Router do
     get "/", PageController, :home
 
     live "/leaderboards", LeaderboardLive.Index, :index
-    live "/leaderboards/new", LeaderboardLive.Form, :new
+    # live "/leaderboards/new", LeaderboardLive.Form, :new
     live "/leaderboards/:id", LeaderboardLive.Show, :show
-    live "/leaderboards/:id/edit", LeaderboardLive.Form, :edit
+    # live "/leaderboards/:id/edit", LeaderboardLive.Form, :edit
 
     live "/players", PlayerLive.Index, :index
     live "/players/new", PlayerLive.Form, :new

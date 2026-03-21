@@ -3,7 +3,7 @@ defmodule Rinshan.Repo.Migrations.CreatePlayers do
 
   def change do
     create table(:players) do
-      add :name, :string
+      add :name, :string, null: false
       add :discord_id, :string
       add :discord_uid, :integer
       add :paid_through, :date
