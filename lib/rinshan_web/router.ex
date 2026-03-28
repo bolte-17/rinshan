@@ -21,7 +21,7 @@ defmodule RinshanWeb.Router do
 
     live "/leaderboards", LeaderboardLive.Index, :index
     # live "/leaderboards/new", LeaderboardLive.Form, :new
-    live "/leaderboards/:id", LeaderboardLive.Show, :show
+    live "/leaderboards/:leaderboard_slug", LeaderboardLive.Index, :index
     # live "/leaderboards/:id/edit", LeaderboardLive.Form, :edit
 
     live "/players", PlayerLive.Index, :index
@@ -59,7 +59,7 @@ defmodule RinshanWeb.Router do
       pipe_through :browser
 
       live_dashboard "/dashboard", metrics: RinshanWeb.Telemetry
-      forward "/mailbox", Plug.Swoosh.MailboxPreview
+      # forward "/mailbox", Plug.Swoosh.MailboxPreview
     end
   end
 end

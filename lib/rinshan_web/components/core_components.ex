@@ -362,7 +362,7 @@ defmodule RinshanWeb.CoreComponents do
             assigns.row_id ||
               fn
                 {id, _item} -> id
-                %{id: id, __struct__: struct} -> "#{Recase.to_kebab(struct)}"
+                %{id: _id, __struct__: struct} -> "#{Recase.to_kebab(struct)}"
               end
         )
       end
@@ -516,6 +516,10 @@ defmodule RinshanWeb.CoreComponents do
 
   def ok(thing) do
     {:ok, thing}
+  end
+
+  def noreply(thing) do
+    {:noreply, thing}
   end
 
   def struct_name(%{__struct__: module}) do

@@ -1,6 +1,7 @@
 defmodule RinshanWeb.LeaderboardLive.Index do
   use RinshanWeb, :live_view
   import RinshanWeb.LeaderboardLive.Components
+  import RinshanWeb.GameLive.Components
 
   alias Rinshan.Records
 
@@ -11,30 +12,34 @@ defmodule RinshanWeb.LeaderboardLive.Index do
       <div class="container mx-auto prose prose-headings:font-normal prose-a:text-primary">
         <h1>Leaderboard</h1>
         You can find the current and previous seasonal leaderboards here.
-        <h2>
-          Current Leaderboards
-        </h2>
+        <form phx-change="change_leaderboard">
+          <.input
+            name="leaderboard"
+            class="select select-ghost select-xl w-auto"
+            type="select"
+            options={@leaderboards |> Enum.map(&{&1.name, slug(&1)})}
+            value={slug(@leaderboard)}
+          />
+        </form>
         <div class="grid md:grid-cols-2 gap-2 w-full not-prose">
           <.leaderboard_rankings_table
-            :for={{stream_key, {leaderboard, player_count}} <- @leaderboards_to_show}
-            leaderboard={leaderboard}
+            :for={{type, player_count} <- [yonma: 4, sanma: 3]}
+            leaderboard={@leaderboard}
             player_count={player_count}
-            leaderboard_rankings={@streams[stream_key]}
+            leaderboard_rankings={@streams[type]}
           >
             <:title>
-              <.link navigate={~p"/leaderboards/#{leaderboard.id}"}>
-                {Recase.to_name("#{leaderboard.type} #{display_player_count(player_count)}")}
-              </.link>
+              {Recase.to_name("#{type} #{display_player_count(player_count)}")}
             </:title>
           </.leaderboard_rankings_table>
         </div>
 
-        <h3>Past Leaderboards</h3>
-        <ul>
-          <li :for={leaderboard <- @past_leaderboards}>
-            {leaderboard}
-          </li>
-        </ul>
+        <h3>
+          Latest Games
+        </h3>
+        <div class="not-prose mb-4">
+          <.game_card :for={{_, game} <- @streams.recent_games} game={game} />
+        </div>
       </div>
     </Layouts.app>
     """
@@ -42,38 +47,47 @@ defmodule RinshanWeb.LeaderboardLive.Index do
 
   @impl true
   def mount(_params, _session, socket) do
-    leaderboards = Records.list_leaderboards() |> Enum.sort_by(&{&1.year, &1.type}, :desc)
-    {current, past} = leaderboards |> Enum.split_with(&(&1.year == hd(leaderboards).year))
-    current_club = current |> Enum.find(&(&1.type == :club))
-    current_friendly = current |> Enum.find(&(&1.type == :friendly))
+    leaderboards = Records.list_leaderboards()
 
-    {:ok,
-     socket
-     |> assign(
-       page_title: "Listing Leaderboards",
-       leaderboards_to_show: [
-         club_yonma: {current_club, 4},
-         club_sanma: {current_club, 3},
-         friendly_yonma: {current_friendly, 4},
-         friendly_sanma: {current_friendly, 3}
-       ],
-       past_leaderboards: past
-     )
-     |> stream(
-       :club_yonma,
-       Records.get_leaderboard_rankings(current_club, 4)
-     )
-     |> stream(
-       :club_sanma,
-       Records.get_leaderboard_rankings(current_club, 3)
-     )
-     |> stream(
-       :friendly_yonma,
-       Records.get_leaderboard_rankings(current_friendly, 4)
-     )
-     |> stream(
-       :friendly_sanma,
-       Records.get_leaderboard_rankings(current_friendly, 3)
-     )}
+    socket
+    |> assign(
+      page_title: "Leaderboards",
+      leaderboards: leaderboards
+    )
+    |> ok()
+  end
+
+  @impl true
+  def handle_params(unsigned_params, _uri, %{assigns: %{leaderboards: leaderboards}} = socket) do
+    leaderboard =
+      leaderboards
+      |> Enum.find(hd(leaderboards), &(slug(&1) == unsigned_params["leaderboard_slug"]))
+
+    socket
+    |> assign(leaderboard: leaderboard)
+    |> stream(
+      :yonma,
+      Records.get_leaderboard_rankings(leaderboard, 4)
+    )
+    |> stream(
+      :sanma,
+      Records.get_leaderboard_rankings(leaderboard, 3)
+    )
+    |> stream(
+      :recent_games,
+      Records.get_leaderboard_games(leaderboard)
+    )
+    |> noreply
+  end
+
+  @impl true
+  def handle_event("change_leaderboard", %{"leaderboard" => leaderboard_slug}, socket) do
+    socket
+    |> push_patch(to: ~p"/leaderboards/#{leaderboard_slug}", replace: true)
+    |> noreply()
+  end
+
+  def slug(leaderboard) do
+    Recase.to_kebab(leaderboard.name)
   end
 end

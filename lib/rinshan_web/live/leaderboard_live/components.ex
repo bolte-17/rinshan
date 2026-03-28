@@ -18,7 +18,7 @@ defmodule RinshanWeb.LeaderboardLive.Components do
       <h3 :if={@title == []}>
         {display_player_count(@player_count)}
       </h3>
-      <div class="max-h-80 overflow-y-auto">
+      <div class="max-h-80 overflow-y-auto scrollbar-none">
         <.table
           id={"leaderboard-#{@leaderboard.id}-#{@player_count}"}
           rows={@leaderboard_rankings}

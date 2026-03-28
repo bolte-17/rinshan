@@ -6,7 +6,7 @@ defmodule Rinshan.Records do
   import Ecto.Query, warn: false
   alias Rinshan.Repo
 
-  alias Rinshan.Records.{Game, Score, Leaderboard}
+  alias Rinshan.Records.{Game, Leaderboard}
 
   @doc """
   Returns the list of games.
@@ -208,7 +208,7 @@ defmodule Rinshan.Records do
 
   """
   def list_leaderboards do
-    Repo.all(from Leaderboard, preload: :ruleset)
+    Repo.all(from Leaderboard, preload: :ruleset, order_by: [desc: :year, asc: :type])
   end
 
   @doc """
@@ -228,12 +228,23 @@ defmodule Rinshan.Records do
   def get_leaderboard!(id),
     do: Repo.get!(Leaderboard |> preload(:ruleset), id)
 
-  def get_leaderboard_rankings(%Leaderboard{id: id}, player_count \\ nil) do
+  def get_leaderboard_rankings(leaderboard, player_count \\ nil)
+
+  def get_leaderboard_rankings(%Leaderboard{id: id}, player_count) do
     get_leaderboard_rankings(id, player_count)
   end
 
   def get_leaderboard_rankings(leaderboard_id, player_count) do
     Leaderboard.Query.players_ranked(leaderboard_id, player_count)
+    |> Repo.all()
+  end
+
+  def get_leaderboard_games(%Leaderboard{} = leaderboard) do
+    leaderboard
+    |> Ecto.assoc(:games)
+    |> order_by(desc: :played_at)
+    |> preload(scores: [:player])
+    |> limit(10)
     |> Repo.all()
   end
 
