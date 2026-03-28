@@ -22,7 +22,7 @@ config :rinshan,
       },
       socials: %{
         discord: %{
-          url: "https://discord.gg/R9dr6T2",
+          url: "https://discord.gg/2f5EpV6fjr",
           icon: "fa-brands fa-discord"
         },
         instagram: %{

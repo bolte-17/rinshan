@@ -68,7 +68,7 @@ defmodule RinshanWeb.Navs do
       end)
 
     ~H"""
-    <footer class="footer footer-horizontal footer-center bg-primary text-primary-content rounded p-4 gap-y-2">
+    <footer class="footer footer-horizontal footer-center bg-primary text-primary-content rounded p-4 gap-y-2 mt-8">
       <nav class="grid grid-flow-col gap-4 text-base">
         <.link navigate={~p"/events"} class="link link-hover">{gettext("Events")}</.link>
         <.link navigate={~p"/membership"} class="link link-hover">{gettext("Membership")}</.link>

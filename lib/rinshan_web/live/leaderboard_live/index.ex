@@ -37,7 +37,7 @@ defmodule RinshanWeb.LeaderboardLive.Index do
         <h3>
           Latest Games
         </h3>
-        <div class="not-prose mb-4">
+        <div class="not-prose">
           <.game_card :for={{_, game} <- @streams.recent_games} game={game} />
         </div>
       </div>
