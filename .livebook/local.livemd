@@ -1,6 +1,6 @@
 # Rinshan (local)
 
-## Section
+## Google Sheets Imports
 
 ```elixir
 leaderboards = Rinshan.Repo.all(Rinshan.Records.Leaderboard) |> Rinshan.Repo.preload(:ruleset)
@@ -48,17 +48,20 @@ fetch_players.()
 
 ```elixir
 Rinshan.Repo.transact(fn -> 
+  Rinshan.Repo.delete_all(Rinshan.Records.Score)
+  Rinshan.Repo.delete_all(Rinshan.Records.Game)
   Rinshan.Repo.delete_all(Rinshan.Records.Player)
   for player <- fetch_players.() do
     {:ok, _} = Rinshan.Records.create_player(player)
   end
   |> then(&{:ok, Enum.count(&1)})
 end)
+
+players_by_discord_id = Rinshan.Repo.all(Rinshan.Records.Player) |> Map.new(&{&1.discord_id, &1})
+
 ```
 
 ```elixir
-players_by_discord_id = Rinshan.Repo.all(Rinshan.Records.Player) |> Map.new(&{&1.discord_id, &1})
-
 rename_key = fn map, key, new_key, val_mapper -> 
   {val, map} = Map.pop!(map, key)
   Map.put(map, new_key, val_mapper.(val))
@@ -69,57 +72,61 @@ parse_timestamp = fn timestamp ->
   |> NaiveDateTime.from_iso8601!()
   |> DateTime.from_naive!("America/New_York")
 end
+```
+
+```elixir
+parse_score = fn score_import_row ->
+  score_import_row
+  |> rename_key.("raw_score", "points", & &1)
+  |> rename_key.("discord_id", "player_id", &players_by_discord_id[&1].id)
+  |> rename_key.("placement", "rank", & &1)
+  |> rename_key.("final_score", "plus_minus_tenths", &Float.parse(&1) |> elem(0) |> Kernel.*(10) |> round())
+  |> Map.update!("seat", &Recase.to_snake/1)
+end
 
 games_2026 = 
   for leaderboard <- leaderboards, leaderboard.year == 2026 do
-    scores = fetch_sheet.(leaderboard, "Scores")
-      |> Enum.group_by(
-        fn %{"timestamp" => timestamp} -> 
-          parse_timestamp.(timestamp)
-        end,
-        fn score ->
-          score
-          |> rename_key.("raw_score", "points", & &1)
-          |> rename_key.("discord_id", "player_id", &players_by_discord_id[&1].id)
-          |> rename_key.("placement", "rank", & &1)
-          |> rename_key.("final_score", "plus_minus_tenths", &Float.parse(&1) |> elem(0) |> Kernel.*(10) |> round())
-          |> Map.update!("seat", &Recase.to_snake/1)
-        end
-      )
-    fetch_sheet.(leaderboard, "Games")
-      |> Enum.map(fn game ->
-        [yonma_or_sanma, tonpuu_or_hanchan] = game["game_type"] |> String.split(" ")
-        timestamp = parse_timestamp.(game["timestamp"])
-        game
-        |> Map.merge(
-        %{
-          "player_count" => case yonma_or_sanma do
-            "Yonma" -> 4
-            "Sanma" -> 3
-              end,
-          "rounds" => case tonpuu_or_hanchan do
-            "Tonpuu" -> 1
-            "Hanchan" -> 2
-              end,
-          "played_at" => timestamp |> DateTime.shift_zone!("Etc/UTC"),
-          "leaderboard" => leaderboard,
-          "scores" => scores[timestamp]
-        })
-      end)
+    # score_rows = fetch_sheet.(leaderboard, "Scores")
+    #   |> Enum.group_by(
+    #     fn %{"timestamp" => timestamp} -> 
+    #       parse_timestamp.(timestamp)
+    #     end
+    #   )
+    for game <- fetch_sheet.(leaderboard, "Games") do
+      [yonma_or_sanma, tonpuu_or_hanchan] = game["game_type"] |> String.split(" ")
+      timestamp = parse_timestamp.(game["timestamp"])
+      game
+      |> Map.merge(
+      %{
+        "player_count" => case yonma_or_sanma do
+          "Yonma" -> 4
+          "Sanma" -> 3
+            end,
+        "rounds" => case tonpuu_or_hanchan do
+          "Tonpuu" -> 1
+          "Hanchan" -> 2
+            end,
+        "played_at" => timestamp |> DateTime.shift_zone!("Etc/UTC"),
+        "scores" => 
+          fetch_sheet.(leaderboard, "Scores") 
+          |> Enum.filter(& &1["timestamp"] == timestamp)
+          |> Enum.map(parse_score)
+      })
+    end
   end
   |> List.flatten()
 
 ```
 
 ```elixir
-Rinshan.Repo.transact(fn -> 
-  Rinshan.Repo.delete_all(Rinshan.Records.Score)
-  Rinshan.Repo.delete_all(Rinshan.Records.Game)
-  for game <- games_2026 do
-    {:ok, _} = Rinshan.Records.create_game(game["leaderboard"], game)
-  end
-  |> then(&{:ok, Enum.count(&1)})
-end)
+# Rinshan.Repo.transact(fn -> 
+#   Rinshan.Repo.delete_all(Rinshan.Records.Score)
+#   Rinshan.Repo.delete_all(Rinshan.Records.Game)
+#   for game <- games_2026 do
+#     {:ok, _} = Rinshan.Records.create_game(game["leaderboard"], game)
+#   end
+#   |> then(&{:ok, Enum.count(&1)})
+# end)
 ```
 
 ```elixir

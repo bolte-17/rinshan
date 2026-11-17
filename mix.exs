@@ -46,9 +46,9 @@ defmodule Rinshan.MixProject do
       {:postgrex, ">= 0.0.0"},
       {:phoenix_html, "~> 4.1"},
       {:phoenix_live_reload, "~> 1.2", only: :dev},
-      {:phoenix_live_view, "~> 1.1.0"},
+      {:phoenix_live_view, "~> 1.2.0"},
       {:lazy_html, ">= 0.1.0", only: :test},
-      {:phoenix_live_dashboard, "~> 0.8.3"},
+      {:phoenix_live_dashboard, "~> 0.9.1"},
       {:esbuild, "~> 0.10", runtime: Mix.env() == :dev},
       {:tailwind, "~> 0.3", runtime: Mix.env() == :dev},
       {:heroicons,
@@ -66,12 +66,13 @@ defmodule Rinshan.MixProject do
       {:jason, "~> 1.2"},
       {:dns_cluster, "~> 0.2.0"},
       {:bandit, "~> 1.5"},
-      {:nimble_publisher, "~> 1.1"},
+      {:nimble_publisher, "~> 2.2"},
       {:mdex, "~> 0.11.6"},
       {:html_entities, "~> 0.5.2"},
       {:recase, "~> 0.9.1"},
-      {:elixir_google_spreadsheets, "~> 0.4.0"},
-      {:tz, "~> 0.28"}
+      {:elixir_google_spreadsheets, "~> 1.0.0"},
+      {:tz, "~> 0.28"},
+      {:openskill, "~> 1.0"}
     ]
   end
 

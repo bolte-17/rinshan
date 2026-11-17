@@ -10,7 +10,7 @@ defmodule RinshanWeb.GameLive.Components do
       <div class="card-body">
         <div class="card-title flex gap-0 flex-col-reverse sm:flex-row justify-between">
           <span>{"#{display_game_mode(@game)}"}</span>
-          <.timestamp datetime={@game.played_at} />
+          <.timestamp datetime={@game.played_at |> DateTime.shift_zone!("America/New_York")} />
         </div>
         <div class="grid sm:grid-cols-2 sm:grid-rows-2 sm:grid-flow-col justify-center-safe gap-2">
           <div

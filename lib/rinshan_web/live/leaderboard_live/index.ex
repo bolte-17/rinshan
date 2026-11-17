@@ -15,7 +15,7 @@ defmodule RinshanWeb.LeaderboardLive.Index do
         <form phx-change="change_leaderboard">
           <.input
             name="leaderboard"
-            class="select select-ghost select-xl w-auto"
+            class="select select-ghost appearance-none select-xl w-auto"
             type="select"
             options={@leaderboards |> Enum.map(&{&1.name, slug(&1)})}
             value={slug(@leaderboard)}
