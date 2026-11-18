@@ -52,22 +52,6 @@ config :rinshan, RinshanWeb.Endpoint,
 # configured to run both http and https servers on
 # different ports.
 
-# Reload browser tabs when matching files change.
-config :rinshan, RinshanWeb.Endpoint,
-  live_reload: [
-    web_console_logger: true,
-    patterns: [
-      # Static assets, except user uploads
-      ~r"priv/static/(?!uploads/).*\.(js|css|png|jpeg|jpg|gif|svg)$"E,
-      # Gettext translations
-      ~r"priv/gettext/.*\.po$"E,
-      # Router, Controllers, LiveViews and LiveComponents
-      ~r"lib/rinshan_web/router\.ex$"E,
-      ~r"lib/rinshan_web/(controllers|live|components)/.*\.(ex|heex)$"E,
-      ~r"static_pages/*/.*(md)$"
-    ]
-  ]
-
 # Enable dev routes for dashboard and mailbox
 config :rinshan, dev_routes: true
 
@@ -88,9 +72,6 @@ config :phoenix_live_view,
   debug_attributes: true,
   # Enable helpful, but potentially expensive runtime checks
   enable_expensive_runtime_checks: true
-
-# Disable swoosh api client as it is only required for production adapters.
-config :swoosh, :api_client, false
 
 config :elixir_google_spreadsheets,
   json: "./config/google_api_keys/service_account.json" |> File.read!()

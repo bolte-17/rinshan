@@ -20,12 +20,6 @@ config :rinshan, RinshanWeb.Endpoint,
   secret_key_base: "CgbFDmGxqB7yBGrnCNgVRQm4ND/ksEyKxhy/JblDWkqKbrBBJg2SBD7ZUj1mu66t",
   server: false
 
-# In test we don't send emails
-config :rinshan, Rinshan.Mailer, adapter: Swoosh.Adapters.Test
-
-# Disable swoosh api client as it is only required for production adapters
-config :swoosh, :api_client, false
-
 # Print only warnings and errors during test
 config :logger, level: :warning
 
