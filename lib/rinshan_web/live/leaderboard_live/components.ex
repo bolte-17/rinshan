@@ -28,9 +28,11 @@ defmodule RinshanWeb.LeaderboardLive.Components do
             {row.rank}
           </:col>
           <:col :let={row} label="Player">{row.player.name}</:col>
-          <:col :let={row} label="Score">{row.score}</:col>
-          <:col :let={row} label="Avg">{Float.round(row.score / row.hanchan, 2)}</:col>
-          <:col :let={row} label="半荘">{row.hanchan}</:col>
+          <:col :let={row} label="Total" align="end">{row.score}</:col>
+          <:col :let={row} label="Avg" align="end">
+            {:erlang.float_to_binary(row.score / row.hanchan, decimals: 2)}
+          </:col>
+          <:col :let={row} label="半荘" align="end">{row.hanchan}</:col>
         </.table>
       </div>
     </div>

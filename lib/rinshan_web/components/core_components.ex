@@ -357,6 +357,7 @@ defmodule RinshanWeb.CoreComponents do
 
   slot :col, required: true do
     attr :label, :string
+    attr :align, :string, values: ["start", "end", "left", "center", "right"]
   end
 
   slot :action, doc: "the slot for showing user actions in the last table column"
@@ -378,7 +379,7 @@ defmodule RinshanWeb.CoreComponents do
     <table class={"table " <> @class}>
       <thead>
         <tr>
-          <th :for={col <- @col}>{col[:label]}</th>
+          <th :for={col <- @col} class={"text-#{Map.get(col, :align, "start")}"}>{col[:label]}</th>
           <th :if={@action != []}>
             <span class="sr-only">{gettext("Actions")}</span>
           </th>
@@ -389,7 +390,10 @@ defmodule RinshanWeb.CoreComponents do
           <td
             :for={col <- @col}
             phx-click={@row_click && @row_click.(row)}
-            class={@row_click && "hover:cursor-pointer"}
+            class={[
+              @row_click && "hover:cursor-pointer",
+              "text-#{Map.get(col, :align, "start")}"
+            ]}
           >
             {render_slot(
               col,
