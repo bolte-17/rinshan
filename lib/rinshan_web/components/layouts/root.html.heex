@@ -5,11 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="csrf-token" content={get_csrf_token()} />
     <.live_title
-      default="Queen City Riichi"
-      suffix=" · Japanese Mahjong in Cincinnati OH"
+      default="Queen City Riichi | Japanese Mahjong in Cincinnati OH"
       phx-no-format
     >
-      {assigns[:page_title]}
+      {if assigns[:title] || assigns[:page_title], do: "#{assigns[:title] || assigns[:page_title]} | Queen City Riichi"}
     </.live_title>
     <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
     <link phx-track-static rel="icon" type="image/png" href={~p"/favicon.svg"} />
