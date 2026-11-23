@@ -9,35 +9,54 @@ Learning and playing at our regular meetups are **free**. If you enjoy our club 
 
 ## Membership Benefits
 
-Each seasonal membership comes with these **exclusive benefits**:
+Your seasonal membership comes with these **exclusive benefits**:
 
 1. a [club T-shirt](#t-shirts)
 1. a [special club business card](#score-table-card) with a score table on the back
-1. free entry into our seasonal local tournament ($10 for non-paid members)
 1. eligibility for [leaderboard prizes](#leaderboard-prizes)
 
 ### Leaderboard Prizes
 
-The details are being finalized. We will give prizes to the top X paid members on the sanma and yonma leaderboard (ranked among paid members only). The prize pool will likely include:
-1. name a custom yaku for the next season (requires approval by the officers)
-1. an "Elder" Discord role for the next season that allows entering leaderboard game scores and participation in the officer chats.
-  - Elders have no officer obligations or voting power.
-1. a physical prize like a riichi sticker set
+We will give prizes to the top 3 paid members on the yonma and sanma leaderboard (ranked among paid members who have played enough games -- 6 hanchan for yonma, 5 hanchan for sanma).
 
-## Payment 
-Please talk to an officer before paying for the membership. We can be reached on <.social_link social="discord">our Discord server</.social_link>.
+First, each qualified player will receive an award certificate.
+
+Second, each leaderboard will have the following pool of physical prizes. The player in first place gets to pick a prize first, then second place, and finally, third place.
+
+* 1x [QCR Chip Set](https://res.cloudinary.com/djvg6ubiy/image/upload/t_1080%20Width%20Fit/v1774155524/Queen%20City%20Riichi/IMG20260321175718_vhqjsy.jpg) (54 chips worth 120,000 points total)
+* 1x [Metal Round Wind Indicator](https://res.cloudinary.com/djvg6ubiy/image/upload/t_1080%20Width%20Fit/v1774155521/Queen%20City%20Riichi/IMG20260322005131_e8zpah.jpg)
+* 1x [Gachapon Card Mahjong](https://res.cloudinary.com/djvg6ubiy/image/upload/t_1080%20Width%20Fit/v1774155525/Queen%20City%20Riichi/IMG20260321175941_efiqjf.jpg)
+* 1x [Mahjong Tile Zipper Charm](https://res.cloudinary.com/djvg6ubiy/image/upload/t_1080%20Width%20Fit/v1774155525/Queen%20City%20Riichi/IMG20260321180043_bhjgyx.jpg)
+* 1x [Amos Colored Tenbou Set](https://res.cloudinary.com/djvg6ubiy/image/upload/t_1080%20Width%20Fit/v1774155523/Queen%20City%20Riichi/IMG20260322002159_mnvqui.jpg)
+* 1x [Amos Compass](https://res.cloudinary.com/djvg6ubiy/image/upload/t_1080%20Width%20Fit/v1774155523/Queen%20City%20Riichi/IMG20260322004825_ywzk4o.jpg)
+
+Finally, the first place in each leaderboard will get to name a custom yaku for the next season (pending approval by the Officers).
+
+## Payment
+
+Please talk to an officer for payment options (Venmo, cash, etc.). We can be reached on <.social_link social="discord">our Discord server</.social_link>.
 
 ### Officers
+
 * President: Peter G.
 * Secretary: Oliver K.
-* Treasurer: Colton K.
-* Social Media Manager: (Open Position)
+* Social Media Manager: Zach S.
 * Technology Lead: Peter G. and Brian B.
+* Treasurer: Peter G. (Open Position)
 * Design Lead: Peter G. (Open Position)
 
 ## T-Shirts
 
-### The Best Chiili in Town
+You can choose any of the following designs (provided the appropriate size is still available).
+
+### 2026: Oops! All Green
+
+![Oops All Green Front](https://res.cloudinary.com/djvg6ubiy/image/upload/t_1080 Width Fit/v1776564156/Queen%20City%20Riichi/QCR_Shirt_2026_-_Oops_All_Greens_-_Front_h78oqr.png)
+
+![Oops All Green Back](https://res.cloudinary.com/djvg6ubiy/image/upload/t_1080 Width Fit/v1776564156/Queen%20City%20Riichi/QCR_Shirt_2026_-_Oops_All_Greens_-_Back_xvuzih.png)
+
+### 2025 The Best Chiili in Town
+
 ![Best Chiili Shirt Front](https://res.cloudinary.com/djvg6ubiy/image/upload/c_pad,w_1080/v1745552839/Queen%20City%20Riichi/IMG_20250424_234429_kxoiuk.jpg)
 
 ![Best Chiili Shirt Back](https://res.cloudinary.com/djvg6ubiy/image/upload/c_pad,w_1080/v1745552839/Queen%20City%20Riichi/IMG_20250424_234446_s1ai9o.jpg)
