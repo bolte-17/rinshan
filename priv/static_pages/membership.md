@@ -51,9 +51,9 @@ You can choose any of the following designs (provided the appropriate size is st
 
 ### 2026: Oops! All Green
 
-![Oops All Green Front](https://res.cloudinary.com/djvg6ubiy/image/upload/t_1080 Width Fit/v1776564156/Queen%20City%20Riichi/QCR_Shirt_2026_-_Oops_All_Greens_-_Front_h78oqr.png)
+![Oops All Green Front](https://res.cloudinary.com/djvg6ubiy/image/upload/t_1080%20Width%20Fit/v1776564156/Queen%20City%20Riichi/QCR_Shirt_2026_-_Oops_All_Greens_-_Front_h78oqr.png)
 
-![Oops All Green Back](https://res.cloudinary.com/djvg6ubiy/image/upload/t_1080 Width Fit/v1776564156/Queen%20City%20Riichi/QCR_Shirt_2026_-_Oops_All_Greens_-_Back_xvuzih.png)
+![Oops All Green Back](https://res.cloudinary.com/djvg6ubiy/image/upload/t_1080%20Width%20Fit/v1776564156/Queen%20City%20Riichi/QCR_Shirt_2026_-_Oops_All_Greens_-_Back_xvuzih.png)
 
 ### 2025 The Best Chiili in Town
 
