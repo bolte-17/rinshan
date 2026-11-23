@@ -10,7 +10,9 @@ with modifications for fairness and in-person gameplay.
 See the final section for a comparison with the [WRC 2025 Ruleset].
 
 ## Major Modifications
+
 These are the changes that commonly affect gameplay.
+
 - [Abortive draws](https://riichi.wiki/Tochuu_ryuukyoku) are **off**.
 - [Kiriage Mangan](https://riichi.wiki/Japanese_mahjong_scoring_rules#Kiriage_mangan) is **on**.
 - [Agariyame and tenpaiyame](https://en.wikipedia.org/wiki/Japanese_mahjong#Runaway_victory) are **off**.
@@ -29,8 +31,8 @@ If we find that a player has intentionally committed *chonbo*, we will issue dis
 
 The following 2 yaku are specific to Season 2026, chosen by the 2025 leaderboard winners.
 
-1. [Shiiaruraotai](https://riichi.wiki/Local_yaku#Shiiaru_raotai): 1-han. (nominated by Oliver K.)
-1. [Open Riichi](https://riichi.wiki/Riichi#Open_riichi) (nominated by Peter G.):
+- [Shiiaruraotai](https://riichi.wiki/Local_yaku#Shiiaru_raotai): 1-han. (nominated by Oliver K.)
+- [Open Riichi](https://riichi.wiki/Riichi#Open_riichi) (nominated by Peter G.):
   - Is worth yakuman if dealt in by non-riichi player; 2-han otherwise.
   - Declare WITHOUT betting 1000.
   - Reveal the whole hand AND announce the waits
@@ -62,7 +64,15 @@ These are very specific changes that rarely affect gameplay.
 - *Renhou* is a 7-han yaku.
 
 ## Clarifications
-- *Nagashi Mangan* payment will void tenpai payments. All other game progression stays unchanged (i.e., riichi sticks stay in the center, honba counter +1, dealership rotates if dealer is not tenpai).
+
+- *Nagashi Mangan* is considered a special payment (NOT a win). Specifically:
+  - *honba* count doesn't affect the payment amount
+  - *noten* payments are voided
+  - all other game progression stays unchanged (i.e., riichi sticks stay in the center, *honba* count +1, dealership rotates if dealer is not *tenpai*).
+- At exhaustive draw, *tenpai* declarations follow the WRC rules (as opposed to Mahjong Soul rules; see WRC rules section 9.2). Specifically:
+  - players must take turns declaring *tenpai*/*noten*, starting from the dealer (NOT all at once)
+  - one can choose to declare *noten* regardless of the actual *tenpai* status
+    - declaring *noten* for a riichi hand results in *chonbo*
 
 #### Open Riichi Clarification
 
@@ -99,6 +109,9 @@ WRC 2025 Rules (without modification) that are different from the base QCR rules
 
 ### Valid Hand (page 10)
 - "seven non-unique pairs" is not a valid hand
+
+### Making a quad (page 27)
+- new kan dora indicators are always revealed immediately
 
 ## Legacy Rulesets
 - [QCR Leaderboard Ruleset 2025](/ruleset-2025)
