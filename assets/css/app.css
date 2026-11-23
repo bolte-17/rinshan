@@ -24,10 +24,48 @@
   We ship with two themes, a light one inspired on Phoenix colors and a dark one inspired
   on Elixir colors. Build your own at: https://daisyui.com/theme-generator/ */
 @plugin "daisyui/packages/bundle/daisyui-theme" {
+  name: "light";
+  default: true;
+  prefersdark: false;
+  color-scheme: "light";
+  --font-sans: "Helvetica, Arial, sans-serif, -apple-system";
+  --color-base-100: white;
+  /*--color-base-100: oklch(98% 0.003 247.858);*/
+  --color-base-200: oklch(96% 0.007 247.896);
+  --color-base-300: oklch(92% 0.013 255.508);
+  --color-base-content: oklch(20% 0.042 265.755);
+  --color-primary: oklch(53% 0.21 22.18);
+  --color-primary-content: oklch(96% 0.016 293.756);
+  --color-secondary: oklch(0.31 0.14 261.74);
+  --color-secondary-content: oklch(97% 0.014 254.604);
+  --color-accent: #3d7b3b;
+  --color-accent-content: oklch(98% 0.018 155.826);
+  --color-neutral: oklch(12% 0.042 264.695);
+  --color-neutral-content: oklch(98% 0.003 247.858);
+  --color-info: oklch(80% 0.105 251.813);
+  --color-info-content: oklch(28% 0.091 267.935);
+  --color-success: rgb(46 161 135);
+  --color-success-content: oklch(27% 0.046 192.524);
+  --color-warning: rgb(249 206 57);
+  --color-warning-content: oklch(28% 0.066 53.813);
+  --color-error: oklch(70% 0.191 22.216);
+  --color-error-content: oklch(25% 0.092 26.042);
+  --radius-selector: 0.5rem;
+  --radius-field: 1rem;
+  --radius-box: 0rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@plugin "daisyui/packages/bundle/daisyui-theme" {
   name: "dark";
   default: false;
   prefersdark: true;
   color-scheme: "dark";
+  --font-sans: "Helvetica, Arial, sans-serif, -apple-system";
   --color-base-100: oklch(30.33% 0.016 252.42);
   --color-base-200: oklch(25.26% 0.014 253.1);
   --color-base-300: oklch(20.15% 0.012 254.09);
@@ -55,41 +93,6 @@
   --size-field: 0.21875rem;
   --border: 1.5px;
   --depth: 1;
-  --noise: 0;
-}
-
-@plugin "daisyui/packages/bundle/daisyui-theme" {
-  name: "light";
-  default: true;
-  prefersdark: false;
-  color-scheme: "light";
-  --color-base-100: oklch(98% 0.003 247.858);
-  --color-base-200: oklch(96% 0.007 247.896);
-  --color-base-300: oklch(92% 0.013 255.508);
-  --color-base-content: oklch(20% 0.042 265.755);
-  --color-primary: oklch(53% 0.21 22.18);
-  --color-primary-content: oklch(96% 0.016 293.756);
-  --color-secondary: oklch(0.31 0.14 261.74);
-  --color-secondary-content: oklch(97% 0.014 254.604);
-  --color-accent: #3d7b3b;
-  --color-accent-content: oklch(98% 0.018 155.826);
-  --color-neutral: oklch(12% 0.042 264.695);
-  --color-neutral-content: oklch(98% 0.003 247.858);
-  --color-info: oklch(80% 0.105 251.813);
-  --color-info-content: oklch(28% 0.091 267.935);
-  --color-success: rgb(46 161 135);
-  --color-success-content: oklch(27% 0.046 192.524);
-  --color-warning: rgb(249 206 57);
-  --color-warning-content: oklch(28% 0.066 53.813);
-  --color-error: oklch(70% 0.191 22.216);
-  --color-error-content: oklch(25% 0.092 26.042);
-  --radius-selector: 0.5rem;
-  --radius-field: 1rem;
-  --radius-box: 0rem;
-  --size-selector: 0.25rem;
-  --size-field: 0.25rem;
-  --border: 1px;
-  --depth: 0;
   --noise: 0;
 }
 
