@@ -25,21 +25,18 @@ defmodule RinshanWeb.Navs do
               />
             </svg>
           </div>
-          <ul
+          <.nav_links
+            id="nav-links-full"
             tabindex="-1"
             class="menu menu-sm dropdown-content bg-base-100 rounded-box z-1 mt-3 w-52 p-2 shadow"
-          >
-            <.nav_links />
-          </ul>
+          />
         </div>
         <a href="/" class="flex-1 flex w-fit items-center gap-2">
           <img src={~p"/images/logo.svg"} width="36" />
         </a>
       </div>
       <div class="navbar-end hidden lg:flex">
-        <ul class="flex flex-column px-1 space-x-5 items-center">
-          <.nav_links />
-        </ul>
+        <.nav_links id="nav-links-menu" class="flex flex-column px-1 space-x-5 items-center" />
       </div>
     </div>
     """
@@ -47,16 +44,34 @@ defmodule RinshanWeb.Navs do
 
   defp nav_links(assigns) do
     ~H"""
-    <li><.link navigate="/" class="link link-hover">Home</.link></li>
-    <li><.link navigate="/leaderboards" class="link link-hover">Leaderboard</.link></li>
-    <li :for={page <- RinshanWeb.StaticPages.all_pages()} :if={page.navlink > 0}>
-      <.link navigate={"/#{page.route}"} class="link link-hover capitalize">{page.title}</.link>
-    </li>
-    <li>
-      <Components.social_link social="discord" class="link link-hover">
-        Join&nbsp;Us
-      </Components.social_link>
-    </li>
+    <ul phx-hook=".ActiveLinks" {assigns_to_attributes(assigns)}>
+      <li><.link navigate="/" class="link link-hover">Home</.link></li>
+      <li>
+        <.link navigate="/leaderboards" class="link link-hover">Leaderboard</.link>
+      </li>
+      <li :for={page <- RinshanWeb.StaticPages.all_pages()} :if={page.navlink > 0}>
+        <.link
+          navigate={"/#{page.route}"}
+          class="link link-hover capitalize"
+        >{page.title}</.link>
+      </li>
+      <li>
+        <Components.social_link social="discord" class="link link-hover">
+          Join&nbsp;Us
+        </Components.social_link>
+      </li>
+    </ul>
+    <script :type={Phoenix.LiveView.ColocatedHook} name=".ActiveLinks">
+      export default {
+        mounted() {
+          for (const li of this.el.querySelectorAll("a[href]")) {
+            if (li.getAttribute("href") === window.location.pathname) {
+              li.classList.add("font-bold")
+            }
+          }
+        }
+      }
+    </script>
     """
   end
 
