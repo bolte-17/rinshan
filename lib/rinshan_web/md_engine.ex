@@ -45,17 +45,13 @@ defmodule RinshanWeb.MdEngine do
       |> RinshanWeb.MdEngine.unescape()
       |> IO.iodata_to_binary()
 
-    eex_opts = [
-      engine: Phoenix.LiveView.TagEngine,
+    Phoenix.LiveView.TagEngine.compile(md,
       file: path,
       line: 1,
       trim: trim,
       caller: __CALLER__,
-      source: md,
       tag_handler: Phoenix.LiveView.HTMLEngine
-    ]
-
-    EEx.compile_string(md, eex_opts)
+    )
   end
 
   def unescape(html) do
