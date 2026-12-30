@@ -5,115 +5,121 @@ show_description: false
 navlink: 3
 ---
 
-Our core ruleset is based on the [Mahjong Soul ranked ruleset](https://riichi.wiki/Majsoul#Rules),
-with modifications for fairness and in-person gameplay.
-See the final section for a comparison with the [WRC 2025 Ruleset].
+Our leaderboard ruleset (2027) is based on the [WRC 2025 Ruleset](https://www.worldriichi.org/wrc-rules), with a few modifications including seasonal yaku.
 
-## Major Modifications
+- See [this section](#comparison-with-the-2026-qcr-leaderboard-ruleset) for a comparison with the 2026 Leaderboard Ruleset.
+- See [this section](#comparison-with-the-mahjong-soul-ranked-ruleset) for a comparison with the Mahjong Soul Ranked Ruleset.
 
-These are the changes that commonly affect gameplay.
+## Core Rules
 
-- [Abortive draws](https://riichi.wiki/Tochuu_ryuukyoku) are **off**.
-- [Kiriage Mangan](https://riichi.wiki/Japanese_mahjong_scoring_rules#Kiriage_mangan) is **on**.
-- [Agariyame and tenpaiyame](https://en.wikipedia.org/wiki/Japanese_mahjong#Runaway_victory) are **off**.
-- [Leftover riichi bets](https://riichi.wiki/Scoring_variations#End_game_riichibou) are lost.
-- South/West Extension is **off** (game ends upon rotating out of East 4/South 4).
-- Kansai Chiitoi is **on** (duplicate pairs are allowed in a chiitoi hand).
-- [Uma](#uma) is split in case of ties.
+The [WRC 2025 Ruleset](https://www.worldriichi.org/wrc-rules) applies with the following [modifications](https://static1.squarespace.com/static/634a7884c297a25f06589b79/t/6361370e4ecf892aae92d39a/1667315470805/WRC+Optional+Rules+2022.pdf):
 
-We follow the [WRC 2025 Ruleset] for any rules specific to in-person play, including the definition of *chonbo* and dead hand under the ["lower penalties" variation](https://static1.squarespace.com/static/634a7884c297a25f06589b79/t/6361370e4ecf892aae92d39a/1667315470805/WRC+Optional+Rules+2022.pdf), with the following exception:
-- *Chonbo* penalty is -10 to the player's score, instead of -20.
-- *Chonbo* penalty is not enforced on beginners.
+- Starting points: 25,000 for yonma; 35,000 for sanma.
+  - **Busting** is on: reaching negative points ends a game early.
+  - Regular riichi is disallowed below 1,000 points.
+- **Aka-ari**: 1 red five in each suit. (WRC Mod 2.1)
+- **[Open Riichi](https://riichi.wiki/Riichi#Open_riichi)** is on and “complimentary”. (WRC Mod 3.1 + More)
+  - See [here](#open-riichi-clarification) for details.
+- **Nagashi Mangan** is enabled, as a special win. (WRC Mod 3.2)
+- **No atamahane**: double-ron and triple-ron are allowed.
+- **Kansai Chiitoi**: duplicate pairs are allowed in Chiitoi.
+- [**Renhou**](https://riichi.wiki/Renhou) is a 7-han yaku.
+- **Suuankou Tanki**/**Daisuushii**/**Kukoshi 13-sided**/**Chuuren 9-sided** are double yakuman.
 
-If we find that a player has intentionally committed *chonbo*, we will issue discretionary severe penalties, including banning the player from Queen City Riichi.
+### Seasonal 2027 Yaku
 
-### Seasonal 2026 Yaku
+The following 2 yaku are chosen by the 2026 leaderboard winners.
 
-The following 2 yaku are specific to Season 2026, chosen by the 2025 leaderboard winners.
-
-- [Shiiaruraotai](https://riichi.wiki/Local_yaku#Shiiaru_raotai): 1-han. (nominated by Oliver K.)
-- [Open Riichi](https://riichi.wiki/Riichi#Open_riichi) (nominated by Peter G.):
-  - Is worth yakuman if dealt in by non-riichi player; 2-han otherwise.
-  - Declare WITHOUT betting 1000.
-  - Reveal the whole hand AND announce the waits
-  - More details in [Clarification](#clarifications)
-
-
+1. **[Uumensai](https://riichi.wiki/Local_yaku#Uumensai)**: 2 han. (nominated by Brian B.)
+   - Only requires 5 kinds of tiles (i.e., no limit on open hands, chiitoi, honor pair, etc.).
+2. **Mantanhon**, or “**House of Red**”: 1 han. (nominated by Peter G.)
+   - Mantanhon: hand consists exclusively of tiles that include red coloring.
+     - A counterpart to [Tanfonhou](https://riichi.wiki/Local_yaku#Tanfonhou), this is based on the Chinese idiom “满堂红”.
+   - eligible tiles: <img src="/images/mantanhon-eligible-tiles.svg" alt="1-9m; 135679p; 1579s; chun" style="max-width: 30em; vertical-align: bottom;">
 
 ### Uma
-  - Yonma Hanchan: +24/+8/-8/-24
-  - Yonma Tonpuu: +12/+4/-4/-12
-  - Sanma Hanchan: +24/0/-24
-  - Sanma Tonpuu: +12/0/-12
+- Yonma Hanchan: +30/+10/-10/-30
+- Yonma Tonpuu: +15/+5/-5/-15
+- Sanma Hanchan: +30/0/-30
+- Sanma Tonpuu: +15/0/-15
 
 [Uma explained on riichi.wiki](https://riichi.wiki/Oka_and_uma)
+
+## Penalties
+- We use “optional lower penalties” as defined in the [WRC Optional Rules](https://static1.squarespace.com/static/634a7884c297a25f06589b79/t/6361370e4ecf892aae92d39a/1667315470805/WRC+Optional+Rules+2022.pdf) (Mod 6.3), with one exception:
+  - *Chonbo* penalty is -10 instead of -20.
+
+If we find that a player has intentionally committed *chonbo*, we may impose severe penalties at our discretion, including banning the player from Queen City Riichi.
 
 ## Time Limit
 
 To ensure a consistent schedule and fair access to leaderboard games, we enforce the following timing limit:
 
-- 15 minutes before the meet-up's planned end time, the current hand of any leaderboard game becomes the last hand of the game.
+- 15 minutes before the meet-up’s planned end time, the current hand of any leaderboard game becomes the last hand of the game.
 
 E.g., for Sunday meet-ups, at 5:45 PM, tables that are playing a leaderboard game will finish their current hand and end the game early, entering the current standings into the leaderboard.
 
 Players should acknowledge this time limit before starting a game that will likely not finish by the cutoff.
 
-## Minor Modifications
-These are very specific changes that rarely affect gameplay.
+### Early Leaver Policy
 
-- *Renhou* is a 7-han yaku.
+If a player leaves before a game is finished, they can be substituted by a willing, eligible player (the game results still count for the original player).
+
+If a player leaves without securing a substitute, their remaining hands will be played as tsumogiri-only dead hands (carried out by another player at the table without seeing the absent player’s hand).
 
 ## Clarifications
 
-- *Nagashi Mangan* is considered a special payment (NOT a win). Specifically:
-  - *honba* count doesn't affect the payment amount
-  - *noten* payments are voided
-  - all other game progression stays unchanged (i.e., riichi sticks stay in the center, *honba* count +1, dealership rotates if dealer is not *tenpai*).
-- At exhaustive draw, *tenpai* declarations follow the WRC rules (as opposed to Mahjong Soul rules; see WRC rules section 9.2). Specifically:
-  - players must take turns declaring *tenpai*/*noten*, starting from the dealer (NOT all at once)
-  - one can choose to declare *noten* regardless of the actual *tenpai* status
-    - declaring *noten* for a riichi hand results in *chonbo*
+### Multi-Ron
 
-#### Open Riichi Clarification
+In the event of double-/triple-ron:
+- honba bonus and riichi bets go to the next winner in turn order.
+- if the dealer is among the winners, dealership repeats.
 
-- When someone declares Open Riichi, the hand reveal and wait announcement happen **AFTER** the riichi discard resolves (the same timing as putting down the 1000 bet for regular riichi). This means other players don't get to see the Open Riichi hand before deciding to call the riichi discard.
-- Non-riichi players are not allowed to deal into Open Riichi *if they can avoid it*. If dealt in by mistake, the player must take back the discard and make a valid discard.
-- Open Riichi that are dealt in by a non-riichi player (who could not avoid it) is worth yakuman, and can stack with other yakuman.
+### Open Riichi Clarification
 
+- “Open Riichi is Complimentary”: Declaring Open Riichi waives the need to bet 1,000.
+- Players are not allowed to deal into Open Riichi *if they can discard tiles that do not deal in*.
+  - If a player dealt in while having alternatives, the player must take back the discarded tile and make a valid discard. (no penalty)
+- As a courtesy, a player should announce their wait upon declaring Open Riichi. There is no direct penalty for making an incorrect announcement.
+- It is possible to declare “Open Double Riichi” if one is eligible to declare both Open Riichi and Double Riichi. “Open Double Riichi” is worth 3 han.
 
-## Comparison with the [WRC 2025 Ruleset]
+Other rules are as defined in WRC Mod 3.1 (e.g.,, no penalty even if forced to deal in outside riichi).
 
-WRC 2025 Rules (without modification) that are different from the base QCR ruleset (without the seasonal yaku):
+## Comparison with the 2026 QCR Leaderboard Ruleset
 
-### Core rules (page 6)
-- No red fives (changeable with Mod.2.1)
-- 30k start
-- Uma is 15/5/-5/-15
-- [Atamahane (Head Bump)](https://riichi.wiki/Atamahane)
+These are the notable changes from the 2026 QCR Leaderboard Ruleset:
+- [Uma](#uma) is changed to match WRC 2025 (24/8 -> 30/10).
+- Kan dora is now always revealed immediately.
+- [Shiiaruraotai](https://riichi.wiki/Local_yaku#Shiiaru_raotai) is no longer available as a seasonal yaku.
+- Open Riichi is no longer worth yakuman in any scenario.
+  - Open Riichi is now part of the standard rules; it was previously a seasonal yaku.
+- Added 2 [seasonal yaku](#seasonal-2027-yaku): Uumensai and Mantanhon.
+- Minor rules updated to match WRC 2025, including:
+  - Double wind pair: 4 -> 2 fu
+  - Can now riichi with less than 4 tiles remaining
+  - Can no longer chankan concealed kan for kokushi
+  - Nagashi Mangan is now a special win, not a special payment
 
-### Riichi (page 6)
-- Can riichi with less than 4 tiles remaining
-- Can riichi below 1000 points
+## Comparison with the Mahjong Soul Ranked Ruleset
 
-### Scoring (page 7):
-- suttan/daisuushi/kukoshi 13/chuuren 9 are all only single yakuman
+This section lists all notable rules in our 2027 leaderboard ruleset that are different from the Mahjong Soul Ranked Ruleset.
 
-### Yaku and minipoints (page 7)
-- Renhou is a special mangan yaku
-- Cannot chankan concealed kan for kokushi
-- No nagashi mangan (changeable with Mod.3.2)
-- Double wind pair is 2 fu
+This section omits any rule already mentioned above.
 
-### Miscellaneous (page 7)
-- No busting (changeable with Mod.5.3)
-
-### Valid Hand (page 10)
-- "seven non-unique pairs" is not a valid hand
-
-### Making a quad (page 27)
+### Major Rules
+- [Abortive draws](https://riichi.wiki/Tochuu_ryuukyoku) are **off**.
+- [Kiriage Mangan](https://riichi.wiki/Japanese_mahjong_scoring_rules#Kiriage_mangan) is **on**.
+- [Agariyame and tenpaiyame](https://en.wikipedia.org/wiki/Japanese_mahjong#Runaway_victory) are **off**.
+- South/West Extension is **off** (game ends upon rotating out of East 4/South 4).
 - new kan dora indicators are always revealed immediately
+- [Uma](#uma) is split in case of ties.
+
+### Minor Rules
+- Double wind pair is 2 fu
+- Can riichi with less than 4 tiles remaining
+- Cannot chankan concealed kan for kokushi
+- [Leftover riichi bets](https://riichi.wiki/Scoring_variations#End_game_riichibou) are lost.
 
 ## Legacy Rulesets
+- [QCR Leaderboard Ruleset 2026](/ruleset-2026)
 - [QCR Leaderboard Ruleset 2025](/ruleset-2025)
-
-[WRC 2025 Ruleset]: https://static1.squarespace.com/static/634a7884c297a25f06589b79/t/6834d67360e19c1da6c0d12c/1748293243651/WRC+Rules+2025.pdf
