@@ -46,7 +46,19 @@ defmodule Rinshan.Records do
   """
   def get_game!(id), do: Repo.get!(Game, id)
 
-  def create_game(%Leaderboard{} = leaderboard, attrs) do
+  def create_game(attrs \\ %{})
+
+  def create_game(%Leaderboard{} = leaderboard) do
+    create_game(leaderboard, %{})
+  end
+
+  def create_game(attrs) when is_map(attrs) and not is_struct(attrs, Leaderboard) do
+    %Game{}
+    |> Game.changeset(attrs)
+    |> Repo.insert()
+  end
+
+  def create_game(%Leaderboard{} = leaderboard, attrs) when is_map(attrs) do
     leaderboard
     |> Ecto.build_assoc(:games)
     |> Game.changeset(attrs)

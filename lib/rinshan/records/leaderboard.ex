@@ -18,8 +18,8 @@ defmodule Rinshan.Records.Leaderboard do
   @doc false
   def changeset(leaderboard, attrs) do
     leaderboard
-    |> cast(attrs, [:name, :sheets_id, :ruleset])
-    |> validate_required([:name, :ruleset])
+    |> cast(attrs, [:name, :sheets_id, :ruleset_id, :type, :year])
+    |> validate_required([:name, :ruleset_id])
   end
 
   defmodule PlayerRanking do

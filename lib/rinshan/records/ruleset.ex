@@ -26,7 +26,28 @@ defmodule Rinshan.Records.Ruleset do
   @doc false
   def changeset(ruleset, attrs) do
     ruleset
-    |> cast(attrs, [:name, :target_score_3p, :target_score_4p, :starting_score_3p, :starting_score_4p, :uma_3p, :uma_4p, :tiebreaker, :variations, :base_ruleset])
-    |> validate_required([:name, :target_score_3p, :target_score_4p, :starting_score_3p, :starting_score_4p, :uma_3p, :uma_4p, :tiebreaker, :base_ruleset])
+    |> cast(attrs, [
+      :name,
+      :target_score_3p,
+      :target_score_4p,
+      :starting_score_3p,
+      :starting_score_4p,
+      :uma_3p,
+      :uma_4p,
+      :tiebreaker,
+      :variations,
+      :base_ruleset
+    ])
+    |> validate_required([
+      :name,
+      :target_score_3p,
+      :target_score_4p,
+      :starting_score_3p,
+      :starting_score_4p,
+      :uma_3p,
+      :uma_4p,
+      :tiebreaker,
+      :base_ruleset
+    ])
   end
 end

@@ -18,15 +18,12 @@ if not Repo.exists?(Ruleset) do
     %Ruleset{
       name: "QCR 2026",
       base_ruleset: :mjs,
-
       starting_score_3p: 35000,
       target_score_3p: 35000,
       uma_3p: [12, 0, -12],
-
       starting_score_4p: 25000,
       target_score_4p: 25000,
-      uma_4p: [12,4,-4,-12],
-
+      uma_4p: [12, 4, -4, -12],
       leftovers: :lost,
       tiebreaker: :split_uma,
       variations: %{
@@ -35,36 +32,35 @@ if not Repo.exists?(Ruleset) do
         "agariyame_and_tenpaiyame" => "off",
         "south_west_extension" => "off",
         "kansai_chiitoi" => "on",
-        "local_yaku" => ["shiiaruraotai", "open_riichi"],
+        "local_yaku" => ["shiiaruraotai", "open_riichi"]
       }
     },
     %Ruleset{
       name: "QCR 2025",
       base_ruleset: :mjs,
-
       starting_score_3p: 35000,
       target_score_3p: 35000,
       uma_3p: [8, 0, -8],
-
       starting_score_4p: 25000,
       target_score_4p: 25000,
-      uma_4p: [8,3,-3,-8],
-
+      uma_4p: [8, 3, -3, -8],
       leftovers: :lost,
       tiebreaker: :headbump,
       variations: %{
         "abortive_draws" => "off",
         "rounded_up_mangan" => "on",
         "agariyame_and_tenpaiyame" => "off",
-        "south_west_extension" => "off",
+        "south_west_extension" => "off"
       }
-    },
-  ] |> Enum.each(&Rinshan.Repo.insert!(&1))
+    }
+  ]
+  |> Enum.each(&Rinshan.Repo.insert!(&1))
 end
 
 if not Repo.exists?(Leaderboard) do
   qcr_2026 = Repo.get_by!(Ruleset, name: "QCR 2026")
   qcr_2025 = Repo.get_by!(Ruleset, name: "QCR 2025")
+
   [
     %Leaderboard{
       name: "Club 2026",

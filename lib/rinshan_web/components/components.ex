@@ -30,13 +30,11 @@ defmodule RinshanWeb.Components do
     <iframe
       src={@links.club_leaderboard_embed_src}
       style="width: 100%; height: 350px; margin: 10px 0 "
-    >
-    </iframe>
+    ></iframe>
     <iframe
       src={@links.friendly_leaderboard_embed_src}
       style="width: 100%; height: 350px; margin: 10px 0 "
-    >
-    </iframe>
+    ></iframe>
     """
   end
 
@@ -51,8 +49,7 @@ defmodule RinshanWeb.Components do
       height="350px"
       frameborder="0"
       scrolling="no"
-    >
-    </iframe>
+    ></iframe>
     """
   end
 end

@@ -28,7 +28,7 @@ defmodule RinshanWeb.MdEngine do
         tasklist: true,
         footnotes: true,
         shortcodes: true,
-        header_ids: "",
+        header_id_prefix: "",
         front_matter_delimiter: "---"
       ],
       parse: [
