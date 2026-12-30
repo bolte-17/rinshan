@@ -17,7 +17,7 @@ defmodule RinshanWeb.LeaderboardLive.Show do
         </.header>
 
         <.list>
-          <:item title="Ruleset">{@leaderboard.ruleset}</:item>
+          <:item title="Ruleset">{Records.Ruleset.get(@leaderboard.ruleset)}</:item>
         </.list>
 
         <div class="grid md:grid-cols-2 gap-2 w-full not-prose">

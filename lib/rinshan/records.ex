@@ -220,7 +220,7 @@ defmodule Rinshan.Records do
 
   """
   def list_leaderboards do
-    Repo.all(from Leaderboard, preload: :ruleset, order_by: [desc: :year, asc: :type])
+    Repo.all(from Leaderboard, order_by: [desc: :year, asc: :type])
   end
 
   @doc """
@@ -237,8 +237,7 @@ defmodule Rinshan.Records do
       ** (Ecto.NoResultsError)
 
   """
-  def get_leaderboard!(id),
-    do: Repo.get!(Leaderboard |> preload(:ruleset), id)
+  def get_leaderboard!(id), do: Repo.get!(Leaderboard, id)
 
   def get_leaderboard_rankings(leaderboard, player_count \\ nil)
 

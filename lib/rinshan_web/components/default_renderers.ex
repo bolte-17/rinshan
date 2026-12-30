@@ -20,11 +20,11 @@ defmodule RinshanWeb.DefaultRenderers do
   end
 
   defimpl Phoenix.HTML.Safe, for: Records.Ruleset do
-    def to_iodata(%Records.Ruleset{name: "QCR 2027"} = assigns) do
+    def to_iodata(%Records.Ruleset{} = assigns) do
       ~H"""
       <.link
         class="link link-primary"
-        navigate="/ruleset"
+        navigate={path(@version)}
       >
         {@name}
       </.link>
@@ -32,35 +32,7 @@ defmodule RinshanWeb.DefaultRenderers do
       |> Phoenix.HTML.Safe.to_iodata()
     end
 
-    def to_iodata(%Records.Ruleset{name: "QCR 2026"} = assigns) do
-      ~H"""
-      <.link
-        class="link link-primary"
-        navigate="/ruleset-2026"
-      >
-        {@name}
-      </.link>
-      """
-      |> Phoenix.HTML.Safe.to_iodata()
-    end
-
-    def to_iodata(%Records.Ruleset{name: "QCR 2025"} = assigns) do
-      ~H"""
-      <.link
-        class="link link-primary"
-        navigate="/ruleset-2025"
-      >
-        {@name}
-      </.link>
-      """
-      |> Phoenix.HTML.Safe.to_iodata()
-    end
-
-    def to_iodata(%Records.Ruleset{name: _} = assigns) do
-      ~H"""
-      <span>{@name}</span>
-      """
-      |> Phoenix.HTML.Safe.to_iodata()
-    end
+    defp path(:qcr_2026), do: "/ruleset-2026"
+    defp path(:qcr_2025), do: "/ruleset-2025"
   end
 end

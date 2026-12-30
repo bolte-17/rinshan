@@ -39,45 +39,18 @@ defmodule Rinshan.RecordsFixtures do
   end
 
   @doc """
-  Generate a ruleset.
-  """
-  def ruleset_fixture(attrs \\ %{}) do
-    attrs =
-      Enum.into(attrs, %{
-        name: "Default Ruleset",
-        base_ruleset: :mjs,
-        starting_score_3p: 35000,
-        target_score_3p: 35000,
-        uma_3p: [12, 0, -12],
-        starting_score_4p: 25000,
-        target_score_4p: 25000,
-        uma_4p: [12, 4, -4, -12],
-        leftovers: :lost,
-        tiebreaker: :split_uma,
-        variations: %{}
-      })
-
-    struct!(Rinshan.Records.Ruleset, attrs)
-    |> Rinshan.Repo.insert!()
-  end
-
-  @doc """
   Generate a leaderboard.
   """
   def leaderboard_fixture(attrs \\ %{}) do
-    attrs = Map.new(attrs)
-    ruleset = Map.get(attrs, :ruleset) || ruleset_fixture()
-    attrs = Map.delete(attrs, :ruleset)
-
     {:ok, leaderboard} =
       attrs
       |> Enum.into(%{
         name: "some name",
-        ruleset_id: ruleset.id,
+        ruleset: :qcr_2026,
         sheets_id: "some sheets_id"
       })
       |> Rinshan.Records.create_leaderboard()
 
-    Rinshan.Records.get_leaderboard!(leaderboard.id)
+    leaderboard
   end
 end

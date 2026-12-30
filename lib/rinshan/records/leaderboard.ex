@@ -9,7 +9,7 @@ defmodule Rinshan.Records.Leaderboard do
     field :type, Ecto.Enum, values: [:club, :friendly, :tournament]
     field :year, :integer
 
-    belongs_to :ruleset, Rinshan.Records.Ruleset
+    field :ruleset, Ecto.Enum, values: Rinshan.Records.Ruleset.versions()
     has_many :games, Rinshan.Records.Game
 
     timestamps(type: :utc_datetime)
@@ -18,8 +18,8 @@ defmodule Rinshan.Records.Leaderboard do
   @doc false
   def changeset(leaderboard, attrs) do
     leaderboard
-    |> cast(attrs, [:name, :sheets_id, :ruleset_id, :type, :year])
-    |> validate_required([:name, :ruleset_id])
+    |> cast(attrs, [:name, :sheets_id, :ruleset, :type, :year])
+    |> validate_required([:name, :ruleset])
   end
 
   defmodule PlayerRanking do

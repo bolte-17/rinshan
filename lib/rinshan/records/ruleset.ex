@@ -1,53 +1,86 @@
 defmodule Rinshan.Records.Ruleset do
-  use Ecto.Schema
-  import Ecto.Changeset
+  @moduledoc """
+  Versioned leaderboard rulesets.
 
-  schema "rulesets" do
-    field :name, :string
-    field :base_ruleset, Ecto.Enum, values: [:mjs, :wrc]
+  Rulesets are fixed seasonal presets, so they live in Elixir rather than in the
+  database. Leaderboards store a ruleset version key and resolve its definition
+  through `get/1`.
+  """
 
-    field :starting_score_4p, :integer
-    field :target_score_4p, :integer
-    field :uma_4p, {:array, :integer}
+  @type version :: :qcr_2025 | :qcr_2026
 
-    field :starting_score_3p, :integer
-    field :target_score_3p, :integer
-    field :uma_3p, {:array, :integer}
+  defstruct [
+    :version,
+    :name,
+    :base_ruleset,
+    :starting_score_3p,
+    :target_score_3p,
+    :uma_3p,
+    :starting_score_4p,
+    :target_score_4p,
+    :uma_4p,
+    :tiebreaker,
+    :leftovers,
+    :variations
+  ]
 
-    field :tiebreaker, Ecto.Enum, values: [:headbump, :split_uma]
-    field :leftovers, Ecto.Enum, values: [:lost, :winners_split, :winner_headbump, :back]
-    field :variations, :map
+  @qcr_2026 %{
+    version: :qcr_2026,
+    name: "QCR 2026",
+    base_ruleset: :mjs,
+    starting_score_3p: 35000,
+    target_score_3p: 35000,
+    uma_3p: [12, 0, -12],
+    starting_score_4p: 25000,
+    target_score_4p: 25000,
+    uma_4p: [12, 4, -4, -12],
+    leftovers: :lost,
+    tiebreaker: :split_uma,
+    variations: %{
+      "abortive_draws" => "off",
+      "rounded_up_mangan" => "on",
+      "agariyame_and_tenpaiyame" => "off",
+      "south_west_extension" => "off",
+      "kansai_chiitoi" => "on",
+      "local_yaku" => ["shiiaruraotai", "open_riichi"]
+    }
+  }
 
-    has_many :leaderboards, Rinshan.Records.Leaderboard
+  @qcr_2025 %{
+    version: :qcr_2025,
+    name: "QCR 2025",
+    base_ruleset: :mjs,
+    starting_score_3p: 35000,
+    target_score_3p: 35000,
+    uma_3p: [8, 0, -8],
+    starting_score_4p: 25000,
+    target_score_4p: 25000,
+    uma_4p: [8, 3, -3, -8],
+    leftovers: :lost,
+    tiebreaker: :headbump,
+    variations: %{
+      "abortive_draws" => "off",
+      "rounded_up_mangan" => "on",
+      "agariyame_and_tenpaiyame" => "off",
+      "south_west_extension" => "off"
+    }
+  }
 
-    timestamps(type: :utc_datetime)
-  end
+  @versions [:qcr_2026, :qcr_2025]
 
-  @doc false
-  def changeset(ruleset, attrs) do
-    ruleset
-    |> cast(attrs, [
-      :name,
-      :target_score_3p,
-      :target_score_4p,
-      :starting_score_3p,
-      :starting_score_4p,
-      :uma_3p,
-      :uma_4p,
-      :tiebreaker,
-      :variations,
-      :base_ruleset
-    ])
-    |> validate_required([
-      :name,
-      :target_score_3p,
-      :target_score_4p,
-      :starting_score_3p,
-      :starting_score_4p,
-      :uma_3p,
-      :uma_4p,
-      :tiebreaker,
-      :base_ruleset
-    ])
-  end
+  @rulesets %{
+    qcr_2026: @qcr_2026,
+    qcr_2025: @qcr_2025
+  }
+
+  @doc """
+  Returns the available ruleset versions.
+  """
+  def versions, do: @versions
+
+  @doc """
+  Returns the ruleset definition for the given version.
+  """
+  @spec get(version()) :: %__MODULE__{}
+  def get(version), do: struct!(__MODULE__, Map.fetch!(@rulesets, version))
 end

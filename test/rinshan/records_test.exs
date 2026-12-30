@@ -153,7 +153,7 @@ defmodule Rinshan.RecordsTest do
 
     import Rinshan.RecordsFixtures
 
-    @invalid_attrs %{name: nil, sheets_id: nil, ruleset_id: nil}
+    @invalid_attrs %{name: nil, sheets_id: nil, ruleset: nil}
 
     test "list_leaderboards/0 returns all leaderboards" do
       leaderboard = leaderboard_fixture()
@@ -166,38 +166,36 @@ defmodule Rinshan.RecordsTest do
     end
 
     test "create_leaderboard/1 with valid data creates a leaderboard" do
-      ruleset = ruleset_fixture()
-      valid_attrs = %{name: "some name", sheets_id: "some sheets_id", ruleset_id: ruleset.id}
+      valid_attrs = %{name: "some name", sheets_id: "some sheets_id", ruleset: :qcr_2026}
 
       assert {:ok, %Leaderboard{} = leaderboard} = Records.create_leaderboard(valid_attrs)
-      leaderboard = Rinshan.Repo.preload(leaderboard, :ruleset)
       assert leaderboard.name == "some name"
       assert leaderboard.sheets_id == "some sheets_id"
-      assert leaderboard.ruleset_id == ruleset.id
-      assert leaderboard.ruleset.id == ruleset.id
+      assert leaderboard.ruleset == :qcr_2026
     end
 
     test "create_leaderboard/1 with invalid data returns error changeset" do
       assert {:error, %Ecto.Changeset{}} = Records.create_leaderboard(@invalid_attrs)
+
+      assert {:error, %Ecto.Changeset{}} =
+               Records.create_leaderboard(%{name: "bad ruleset", ruleset: :qcr_1999})
     end
 
     test "update_leaderboard/2 with valid data updates the leaderboard" do
       leaderboard = leaderboard_fixture()
-      new_ruleset = ruleset_fixture()
 
       update_attrs = %{
         name: "some updated name",
         sheets_id: "some updated sheets_id",
-        ruleset_id: new_ruleset.id
+        ruleset: :qcr_2025
       }
 
       assert {:ok, %Leaderboard{} = leaderboard} =
                Records.update_leaderboard(leaderboard, update_attrs)
 
-      leaderboard = Rinshan.Repo.preload(leaderboard, :ruleset)
       assert leaderboard.name == "some updated name"
       assert leaderboard.sheets_id == "some updated sheets_id"
-      assert leaderboard.ruleset_id == new_ruleset.id
+      assert leaderboard.ruleset == :qcr_2025
     end
 
     test "update_leaderboard/2 with invalid data returns error changeset" do
