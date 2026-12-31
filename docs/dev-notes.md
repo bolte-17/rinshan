@@ -25,6 +25,10 @@ Deliberate compromises and known limits:
 * Backfill/re-pair after manual DB edits with `mix rinshan.replay_ratings`.
   The boundary-seeded replay assumes older rows are rated and unchanged; the
   unrated-history precheck falls back to full replay when that is violated.
+* The leaderboard table's Rating column is **board-frozen** (`current_ratings/3`
+  with `leaderboard_id:`): each player's value as of their last game on that
+  leaderboard, not their global latest - season pages stay stable as chains
+  move on. Game-card deltas are always at-chain-time.
 * Dev database was backfilled 2026-12-31 (477 games / 1738 scores; second run
   updates 0).
 

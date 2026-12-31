@@ -249,17 +249,21 @@ defmodule Rinshan.Records do
     leaderboard_id
     |> Leaderboard.Query.players_ranked(player_count)
     |> Repo.all()
-    |> attach_ratings(player_count)
+    |> attach_ratings(leaderboard_id, player_count)
   end
 
-  # OpenSkill chains are global per division (persist across boards), so the
-  # rating shown next to a board's ranking is the player's latest one.
-  defp attach_ratings(rows, player_count) when player_count in [3, 4] do
-    ratings = Ratings.current_ratings(Enum.map(rows, & &1.id), player_count)
+  # Ratings chains are global per division, but the board's table shows each
+  # player's rating frozen at their last game *on that leaderboard*.
+  defp attach_ratings(rows, leaderboard_id, player_count) when player_count in [3, 4] do
+    ratings =
+      Ratings.current_ratings(Enum.map(rows, & &1.id), player_count,
+        leaderboard_id: leaderboard_id
+      )
+
     Enum.map(rows, &Map.put(&1, :rating, Map.get(ratings, &1.id)))
   end
 
-  defp attach_ratings(rows, _player_count), do: rows
+  defp attach_ratings(rows, _leaderboard_id, _player_count), do: rows
 
   def get_leaderboard_games(%Leaderboard{} = leaderboard) do
     leaderboard

@@ -327,15 +327,34 @@ defmodule Rinshan.Records.Ratings do
   player id. Players with no rated game in the division are **absent**
   (untracked), unlike `current_rating/2` which defaults; walks past
   unrated newest rows so a pending replay degrades gracefully.
+
+  Options:
+
+  * `:leaderboard_id` - restrict the walk to games on one leaderboard,
+    yielding each player's rating **as of their last game on that board**
+    (the chain itself remains global per division).
   """
-  @spec current_ratings([pos_integer()], division()) :: %{pos_integer() => rating()}
-  def current_ratings(player_ids, division) when division in @divisions do
-    from(s in Score,
-      join: g in assoc(s, :game),
-      where: s.player_id in ^player_ids and g.player_count == ^division,
-      order_by: [asc: s.player_id, desc: g.played_at, desc: g.id, desc: s.id],
-      select: {s.player_id, s.skill_mu, s.skill_sigma}
-    )
+  @spec current_ratings([pos_integer()], division(), Keyword.t()) ::
+          %{pos_integer() => rating()}
+  def current_ratings(player_ids, division, opts \\ []) when division in @divisions do
+    leaderboard_id = Keyword.get(opts, :leaderboard_id)
+
+    query =
+      from(s in Score,
+        join: g in assoc(s, :game),
+        where: s.player_id in ^player_ids and g.player_count == ^division,
+        order_by: [asc: s.player_id, desc: g.played_at, desc: g.id, desc: s.id],
+        select: {s.player_id, s.skill_mu, s.skill_sigma}
+      )
+
+    query =
+      if leaderboard_id do
+        from([s, g] in query, where: g.leaderboard_id == ^leaderboard_id)
+      else
+        query
+      end
+
+    query
     |> Repo.all()
     |> Enum.reduce(%{}, fn
       {player_id, mu, sigma}, acc when is_float(mu) and is_float(sigma) ->

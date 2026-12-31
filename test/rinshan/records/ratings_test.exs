@@ -325,6 +325,35 @@ defmodule Rinshan.Records.RatingsTest do
       assert Ratings.current_ratings([alpha.id], 4)[alpha.id] ==
                {winner.skill_mu, winner.skill_sigma}
     end
+
+    test "leaderboard_id freezes ratings at each player's last game on that board" do
+      board_2026 = RecordsFixtures.leaderboard_fixture(%{name: "Club 2026"})
+      board_2027 = RecordsFixtures.leaderboard_fixture(%{name: "Club 2027", ruleset: :qcr_2027})
+      field = Enum.take(@players, 4)
+
+      game_2026 = record(board_2026, ~U[2026-04-01 19:00:00Z], field)
+      game_2027 = record(board_2027, ~U[2027-04-01 19:00:00Z], field)
+
+      alpha = player("alpha")
+      alpha_2026 = Enum.find(game_2026.scores, &(&1.player_id == alpha.id))
+      alpha_2027 = Enum.find(game_2027.scores, &(&1.player_id == alpha.id))
+
+      # unscoped remains the global chain latest
+      assert Ratings.current_ratings([alpha.id], 4)[alpha.id] ==
+               {alpha_2027.skill_mu, alpha_2027.skill_sigma}
+
+      assert Ratings.current_ratings([alpha.id], 4, leaderboard_id: board_2026.id)[alpha.id] ==
+               {alpha_2026.skill_mu, alpha_2026.skill_sigma}
+
+      # and the rankings table uses the board-scoped value
+      rating_of = fn rows -> Enum.find(rows, &(&1.id == alpha.id)).rating end
+
+      assert board_2026 |> Records.get_leaderboard_rankings(4) |> rating_of.() ==
+               {alpha_2026.skill_mu, alpha_2026.skill_sigma}
+
+      assert board_2027 |> Records.get_leaderboard_rankings(4) |> rating_of.() ==
+               {alpha_2027.skill_mu, alpha_2027.skill_sigma}
+    end
   end
 
   describe "game_rating_deltas/1" do
