@@ -83,7 +83,7 @@ defmodule Rinshan.Records.Sheets.ImportWorkerTest do
                players_updated: 0,
                games_inserted: 0,
                games_failed: 0,
-               replays: []
+               rating_refreshes: []
              }
     end
 

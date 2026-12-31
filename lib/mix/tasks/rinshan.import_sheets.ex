@@ -41,7 +41,7 @@ defmodule Mix.Tasks.Rinshan.ImportSheets do
         case Import.sync_leaderboard(leaderboard, opts) do
           {:ok, summary} ->
             IO.puts(format_line(leaderboard.name, summary))
-            print_replays(summary[:replays])
+            print_rating_refreshes(summary[:rating_refreshes])
 
           {:error, reason} ->
             Mix.raise("import failed for #{leaderboard.name}: #{inspect(reason)}")
@@ -49,22 +49,22 @@ defmodule Mix.Tasks.Rinshan.ImportSheets do
     end
   end
 
-  defp print_all(%{players: players, leaderboards: summaries, replays: replays}) do
+  defp print_all(%{players: players, leaderboards: summaries, rating_refreshes: rating_refreshes}) do
     IO.puts("players: created=#{players.players_created} updated=#{players.players_updated}")
 
     for {name, counts} <- summaries do
       IO.puts(format_line(name, counts))
     end
 
-    print_replays(replays)
+    print_rating_refreshes(rating_refreshes)
   end
 
-  defp print_replays(nil), do: print_replays([])
+  defp print_rating_refreshes(nil), do: print_rating_refreshes([])
 
-  defp print_replays([]), do: :ok
+  defp print_rating_refreshes([]), do: :ok
 
-  defp print_replays(divisions) do
-    IO.puts("rating replays scheduled: #{Enum.join(divisions, ", ")}")
+  defp print_rating_refreshes(divisions) do
+    IO.puts("rating rating_refreshes scheduled: #{Enum.join(divisions, ", ")}")
   end
 
   defp format_line(name, %{games_inserted: inserted} = counts) do

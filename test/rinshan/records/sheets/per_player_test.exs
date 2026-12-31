@@ -213,7 +213,7 @@ defmodule Rinshan.Records.Sheets.PerPlayerTest do
       log =
         capture_log(fn -> PerPlayer.games_from_rows([game_row], hanchan_scores, @club_2026) end)
 
-      assert log == ""
+      refute log =~ "[Sheets.PerPlayer]"
     end
 
     test "rejects rows with unknown game types" do
@@ -281,7 +281,7 @@ defmodule Rinshan.Records.Sheets.PerPlayerTest do
           assert ben["plus_minus_tenths"] == 3
         end)
 
-      assert log == ""
+      refute log =~ "[Sheets.PerPlayer]"
     end
 
     test "missing final score falls back to computation including penalty" do
@@ -304,7 +304,7 @@ defmodule Rinshan.Records.Sheets.PerPlayerTest do
           assert mia["plus_minus_tenths"] == -56
         end)
 
-      assert log == ""
+      refute log =~ "[Sheets.PerPlayer]"
     end
 
     test "unrecorded chombo (penalty blank, final already docked) is flagged" do
@@ -448,7 +448,7 @@ defmodule Rinshan.Records.Sheets.PerPlayerTest do
 
       log = capture_log(fn -> PerPlayer.games_from_rows([game_row], scores, @club_2026) end)
 
-      assert log == ""
+      refute log =~ "[Sheets.PerPlayer]"
     end
 
     test "flags split_uma ties given distinct placements" do

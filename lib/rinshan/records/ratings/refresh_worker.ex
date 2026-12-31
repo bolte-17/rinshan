@@ -1,6 +1,6 @@
-defmodule Rinshan.Records.Ratings.ReplayWorker do
+defmodule Rinshan.Records.Ratings.RefreshWorker do
   @moduledoc """
-  Oban worker performing `Rinshan.Records.Ratings.replay/2` asynchronously.
+  Oban worker performing `Rinshan.Records.Ratings.refresh/2` asynchronously.
 
   Scheduled when a game is inserted out of chain order (backfill via API)
   or once per touched division at the end of a Sheets import run. Identical
@@ -17,7 +17,7 @@ defmodule Rinshan.Records.Ratings.ReplayWorker do
   @coalesce_window_seconds 30
 
   @doc """
-  Enqueues a replay of `division`, optionally bounded at `played_at`
+  Enqueues a refresh of `division`, optionally bounded at `played_at`
   (incremental). Returns `{:error, :invalid_division}` for anything else.
   """
   @spec schedule(Ratings.division(), DateTime.t() | nil) ::
@@ -49,13 +49,13 @@ defmodule Rinshan.Records.Ratings.ReplayWorker do
 
   @impl true
   def perform(%Oban.Job{args: %{"division" => division} = args}) when division in @divisions do
-    summary = Ratings.replay(division, from: parse_from(args["from"]))
-    Logger.info("[Ratings] replay #{inspect(summary)}")
+    summary = Ratings.refresh(division, from: parse_from(args["from"]))
+    Logger.info("[Ratings] refresh #{inspect(summary)}")
     :ok
   end
 
   def perform(%Oban.Job{args: args}) do
-    Logger.warning("[Ratings] discarding malformed replay job: #{inspect(args)}")
+    Logger.warning("[Ratings] discarding malformed refresh job: #{inspect(args)}")
     :ok
   end
 

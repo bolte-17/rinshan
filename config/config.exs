@@ -7,7 +7,7 @@
 # General application configuration
 import Config
 
-# Oban: persistent jobs for OpenSkill rating replays (see Rinshan.Records.Ratings)
+# Oban: persistent jobs for OpenSkill rating refreshes (see Rinshan.Records.Ratings)
 config :rinshan, Oban,
   repo: Rinshan.Repo,
   queues: [ratings: 1, imports: 1],

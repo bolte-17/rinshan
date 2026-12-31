@@ -182,7 +182,7 @@ defmodule Rinshan.Records.Sheets.ImportTest do
                  games_inserted: 0,
                  games_skipped: 0,
                  games_failed: 0,
-                 replay_bounds: %{}
+                 refresh_bounds: %{}
                }
              end)
     end
@@ -296,7 +296,7 @@ defmodule Rinshan.Records.Sheets.ImportTest do
       early = game_attrs(3, "alice")
       late = yonma_attrs(7, "bob")
 
-      assert %{games_inserted: 2, replay_bounds: bounds} =
+      assert %{games_inserted: 2, refresh_bounds: bounds} =
                Import.put_games(leaderboard, [late, early])
 
       assert bounds == %{
@@ -312,34 +312,35 @@ defmodule Rinshan.Records.Sheets.ImportTest do
       assert all_enqueued() == []
     end
 
-    test "skipped games contribute no replay bounds", %{leaderboard: leaderboard} do
-      assert %{replay_bounds: %{3 => _}} = Import.put_games(leaderboard, [game_attrs(1, "alice")])
+    test "skipped games contribute no refresh bounds", %{leaderboard: leaderboard} do
+      assert %{refresh_bounds: %{3 => _}} =
+               Import.put_games(leaderboard, [game_attrs(1, "alice")])
 
-      assert %{games_inserted: 0, replay_bounds: bounds} =
+      assert %{games_inserted: 0, refresh_bounds: bounds} =
                Import.put_games(leaderboard, [game_attrs(1, "alice")])
 
       assert bounds == %{}
     end
   end
 
-  describe "rating replays after import" do
+  describe "rating refreshes after import" do
     alias Rinshan.Records.{Ratings, Score}
-    alias Rinshan.Records.Ratings.ReplayWorker
+    alias Rinshan.Records.Ratings.RefreshWorker
 
-    test "enqueue_replays turns run bounds into one job per touched division" do
+    test "enqueue_refreshes turns run bounds into one job per touched division" do
       bounds = %{3 => ~U[2026-03-01 20:03:00Z], 4 => ~U[2026-03-01 20:07:00Z]}
 
-      assert Ratings.enqueue_replays(bounds) == [3, 4]
-      assert Ratings.enqueue_replays(bounds, dry_run: true) == []
+      assert Ratings.enqueue_refreshes(bounds) == [3, 4]
+      assert Ratings.enqueue_refreshes(bounds, dry_run: true) == []
 
-      assert 2 = length(all_enqueued(worker: ReplayWorker))
+      assert 2 = length(all_enqueued(worker: RefreshWorker))
     end
 
-    test "the queued replay rates the skipped-import games end to end" do
+    test "the queued refresh rates the skipped-import games end to end" do
       leaderboard = RecordsFixtures.leaderboard_fixture(%{name: "Club 2026"})
       Import.put_games(leaderboard, [game_attrs(3, "alice"), game_attrs(7, "alice")])
 
-      assert %{games: 2, updated: 6, mode: :full} = Ratings.replay(3)
+      assert %{games: 2, updated: 6, scope: :full} = Ratings.refresh(3)
 
       rated =
         from(s in Score,

@@ -20,11 +20,11 @@ Deliberate compromises and known limits:
   numbers against current openskill.me calculators; internal consistency is
   all that is promised.
 * The rating fast path (inline stamp in `record_game`) races on simultaneous
-  same-division inserts by design; the cascade replay job is the convergence
+  same-division inserts by design; the cascade refresh job is the convergence
   mechanism (idempotent, writes only changed rows).
-* Backfill/re-pair after manual DB edits with `mix rinshan.replay_ratings`.
-  The boundary-seeded replay assumes older rows are rated and unchanged; the
-  unrated-history precheck falls back to full replay when that is violated.
+* Backfill/re-pair after manual DB edits with `mix rinshan.refresh_ratings`.
+  The boundary-seeded refresh assumes older rows are rated and unchanged; the
+  unrated-history precheck falls back to full refresh when that is violated.
 * The leaderboard table's Rating column is **board-frozen** (`current_ratings/3`
   with `leaderboard_id:`): each player's value as of their last game on that
   leaderboard, not their global latest - season pages stay stable as chains
@@ -34,7 +34,7 @@ Deliberate compromises and known limits:
 
 ## Oban
 
-Added 2026-12-31 for rating cascade jobs (`ReplayWorker`, queue
+Added 2026-12-31 for rating cascade jobs (`RefreshWorker`, queue
 `:ratings`). **Gated cron tick**: a `*/15 * * * *` crontab entry (`config.exs`)
 enqueues `ImportWorker` with `args: %{"gated" => true}`, and the worker
 no-ops if a completed `ImportWorker` job already finished within the

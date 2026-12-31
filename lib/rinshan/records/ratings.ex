@@ -6,7 +6,7 @@ defmodule Rinshan.Records.Ratings do
 
   Ratings are maintained per **division** - sanma (`player_count: 3`) and
   yonma (`player_count: 4`) are independent chains that persist across
-  yearly leaderboards, so a replay spans every board. Only finishing place
+  yearly leaderboards, so a refresh spans every board. Only finishing place
   affects ratings, never margin of victory; tied ranks are broken
   headbump-style (east, south, west, north) by `finish_order/1` even for
   games whose settlement shared uma.
@@ -16,22 +16,22 @@ defmodule Rinshan.Records.Ratings do
   same division, or `default_rating/0` for a debut, which makes per-game
   changes (`rating_history/2`) derivable without extra columns.
 
-  ## Replay is the cascade fixer
+  ## Refresh is the cascade fixer
 
   The chain is a fold over games in `(played_at, id)` order. Inserting a
   game older than existing ones invalidates every later game for its
-  participants; rather than tracking that dependency set, `replay/2`
-  recomputes the chain. With a `:from` boundary it seeds the fold from
+  participants; rather than tracking that dependency set, `refresh/2`
+  refreshes the chain. With a `:from` boundary it seeds the fold from
   stored priors and processes only newer games; the boundary is honored
-  only if everything older is already rated, otherwise the replay falls
-  back to full. Writes skip scores whose values already match, so replays
+  only if everything older is already rated, otherwise the refresh falls
+  back to full. Writes skip scores whose values already match, so refreshes
   are idempotent and cheap.
 
   Insert paths: `rate_and_stamp_new_game/1` (used by
   `Rinshan.Records.record_game/3`) rates a fresh game inline and schedules
-  `Rinshan.Records.Ratings.ReplayWorker` only when later games exist. The
+  `Rinshan.Records.Ratings.RefreshWorker` only when later games exist. The
   Sheets importer skips inline rating entirely and enqueues one bounded
-  replay per touched division after each run.
+  refresh per touched division after each run.
   """
 
   import Ecto.Query, warn: false
@@ -39,7 +39,7 @@ defmodule Rinshan.Records.Ratings do
 
   alias Rinshan.Repo
   alias Rinshan.Records.{Game, Score, Seat}
-  alias Rinshan.Records.Ratings.ReplayWorker
+  alias Rinshan.Records.Ratings.RefreshWorker
 
   @type division :: 3 | 4
   @type rating :: {float(), float()}
@@ -99,23 +99,23 @@ defmodule Rinshan.Records.Ratings do
   end
 
   @doc """
-  Recomputes the rating chain for `division`, returning
-  `%{division: _, games: _, updated: _, mode: :full | :incremental}`.
+  Refreshes the rating chain for `division`, returning
+  `%{division: _, games: _, updated: _, scope: :full | :incremental}`.
 
   Options:
 
   * `:from` - a `DateTime` boundary; only games at/after it are
-    recomputed, seeded from stored priors. Silently degrades to a full
-    replay when any older score in the division is unrated (the boundary
+    refreshed, seeded from stored priors. Silently degrades to a full
+    refresh when any older score in the division is unrated (the boundary
     assumes "everything before is rated and unchanged").
   """
-  @spec replay(division(), Keyword.t()) :: %{
+  @spec refresh(division(), Keyword.t()) :: %{
           division: division(),
           games: non_neg_integer(),
           updated: non_neg_integer(),
-          mode: :full | :incremental
+          scope: :full | :incremental
         }
-  def replay(division, opts \\ []) when division in @divisions do
+  def refresh(division, opts \\ []) when division in @divisions do
     from = Keyword.get(opts, :from)
 
     {from, seed} =
@@ -125,7 +125,7 @@ defmodule Rinshan.Records.Ratings do
 
         unrated_before?(division, from) ->
           Logger.info(
-            "[Ratings] unrated history before boundary; replaying division #{division} fully"
+            "[Ratings] unrated history before boundary; refreshing division #{division} fully"
           )
 
           {nil, %{}}
@@ -135,19 +135,19 @@ defmodule Rinshan.Records.Ratings do
       end
 
     games = games_after(division, from)
-    {:ok, updated} = Repo.transaction(fn -> replay_walk(games, seed) end)
+    {:ok, updated} = Repo.transaction(fn -> refresh_walk(games, seed) end)
 
     %{
       division: division,
       games: length(games),
       updated: updated,
-      mode: if(from, do: :incremental, else: :full)
+      scope: if(from, do: :incremental, else: :full)
     }
   end
 
   # fold over chronological games: rate from accumulated priors, stamp
   # only scores whose stored values actually differ
-  defp replay_walk(games, seed) do
+  defp refresh_walk(games, seed) do
     {_ratings, writes} =
       Enum.reduce(games, {seed, 0}, fn game, {ratings, writes} ->
         entries = rate_game(ratings, game.scores)
@@ -251,7 +251,7 @@ defmodule Rinshan.Records.Ratings do
   @doc """
   Rates a just-inserted game **within its own transaction**: stamps
   `skill_mu`/`skill_sigma` on its scores from stored priors and schedules
-  a division replay when any participant has later games (backfill).
+  a division refresh when any participant has later games (backfill).
 
   Returns the game with reloaded scores.
   """
@@ -268,7 +268,7 @@ defmodule Rinshan.Records.Ratings do
     end
 
     if later_games?(division, game, player_ids) do
-      {:ok, _job} = ReplayWorker.schedule(division, game.played_at)
+      {:ok, _job} = RefreshWorker.schedule(division, game.played_at)
     end
 
     Repo.preload(game, [scores: [:player]], force: true)
@@ -286,17 +286,17 @@ defmodule Rinshan.Records.Ratings do
   end
 
   @doc """
-  Schedules one bounded replay per division from a
+  Schedules one bounded refresh per division from a
   `%{division => earliest inserted played_at}` map, returning the divisions
   enqueued. `dry_run: true` schedules nothing.
   """
-  @spec enqueue_replays(%{division() => DateTime.t()}, Keyword.t()) :: [division()]
-  def enqueue_replays(bounds, opts \\ []) do
+  @spec enqueue_refreshes(%{division() => DateTime.t()}, Keyword.t()) :: [division()]
+  def enqueue_refreshes(bounds, opts \\ []) do
     if Keyword.get(opts, :dry_run, false) do
       []
     else
       for {division, from} <- bounds do
-        {:ok, _job} = ReplayWorker.schedule(division, from)
+        {:ok, _job} = RefreshWorker.schedule(division, from)
         division
       end
       |> Enum.sort()
@@ -326,7 +326,7 @@ defmodule Rinshan.Records.Ratings do
   Latest rating per player for a batch of players, as a map keyed by
   player id. Players with no rated game in the division are **absent**
   (untracked), unlike `current_rating/2` which defaults; walks past
-  unrated newest rows so a pending replay degrades gracefully.
+  unrated newest rows so a pending refresh degrades gracefully.
 
   Options:
 
@@ -380,7 +380,7 @@ defmodule Rinshan.Records.Ratings do
   The delta is the ELO-style points moved in that game (ordinal points
   after minus before, both rounded, so displayed values add up).
   Debutants get `delta: nil` - there is no settled prior to diff
-  against. Scores still awaiting their replay are omitted from the map.
+  against. Scores still awaiting their refresh are omitted from the map.
   """
   @spec game_rating_deltas(Game.t()) :: %{
           pos_integer() => %{rating: rating(), delta: integer() | nil}

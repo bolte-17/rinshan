@@ -77,7 +77,7 @@ defmodule RinshanWeb.LeaderboardLive.IndexTest do
 
     {:ok, _view, html} = live(conn, ~p"/leaderboards/#{Recase.to_kebab(leaderboard.name)}")
 
-    # sanma board pending its replay: ratings render as "–", no crash
+    # sanma board pending its refresh: ratings render as "–", no crash
     assert html =~ "–"
   end
 end

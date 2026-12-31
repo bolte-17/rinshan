@@ -1,20 +1,20 @@
-defmodule Mix.Tasks.Rinshan.ReplayRatings do
+defmodule Mix.Tasks.Rinshan.RefreshRatings do
   use Mix.Task
 
-  @shortdoc "Recompute OpenSkill rating chains from game history"
+  @shortdoc "Refresh OpenSkill rating chains from game history"
 
   @moduledoc """
   Walks recorded games in chronological order and rewrites `skill_mu` /
-  `skill_sigma` on their scores (see `Rinshan.Records.Ratings.replay/2`).
+  `skill_sigma` on their scores (see `Rinshan.Records.Ratings.refresh/2`).
 
-      mix rinshan.replay_ratings                              # both divisions, full
-      mix rinshan.replay_ratings --division 3
-      mix rinshan.replay_ratings --division 4 --from 2026-10-01T00:00:00Z
+      mix rinshan.refresh_ratings                              # both divisions, full
+      mix rinshan.refresh_ratings --division 3
+      mix rinshan.refresh_ratings --division 4 --from 2026-10-01T00:00:00Z
 
   Idempotent and only writes changed rows; use it after manual database
   edits or to backfill ratings for previously imported games. `--from`
   skips older games but still requires their ratings to exist - otherwise
-  a full replay runs anyway.
+  a full refresh runs anyway.
   """
 
   alias Rinshan.Records.Ratings
@@ -33,10 +33,10 @@ defmodule Mix.Tasks.Rinshan.ReplayRatings do
     from = parse_from(parsed[:from])
 
     for division <- divisions do
-      summary = Ratings.replay(division, from: from)
+      summary = Ratings.refresh(division, from: from)
 
       IO.puts(
-        "division #{division}: mode=#{summary.mode} " <>
+        "division #{division}: scope=#{summary.scope} " <>
           "games=#{summary.games} updated=#{summary.updated}"
       )
     end

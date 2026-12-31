@@ -7,7 +7,7 @@ defmodule Rinshan.Records.RatingsTest do
   alias Rinshan.Repo
   alias Rinshan.Records
   alias Rinshan.Records.{Player, Ratings, Score}
-  alias Rinshan.Records.Ratings.ReplayWorker
+  alias Rinshan.Records.Ratings.RefreshWorker
   alias Rinshan.RecordsFixtures
 
   # Dummy handles only (project policy: never real players in fixtures)
@@ -155,14 +155,14 @@ defmodule Rinshan.Records.RatingsTest do
 
       assert Enum.all?(game.scores, fn s -> is_float(s.skill_mu) and is_float(s.skill_sigma) end)
       assert_scores_match(fold_oracle([game]) |> hd())
-      assert all_enqueued(worker: ReplayWorker) == []
+      assert all_enqueued(worker: RefreshWorker) == []
     end
 
     test "skip_ratings leaves scores unrated" do
       game = yonma(~U[2026-04-01 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
 
       assert Enum.all?(game.scores, &is_nil(&1.skill_mu))
-      assert all_enqueued(worker: ReplayWorker) == []
+      assert all_enqueued(worker: RefreshWorker) == []
     end
 
     test "a backfilled game keeps its own row correct and enqueues a cascade" do
@@ -176,9 +176,9 @@ defmodule Rinshan.Records.RatingsTest do
       # the earlier game's own scores are rated from its (empty) history
       assert Enum.all?(earlier.scores, &is_float(&1.skill_mu))
 
-      assert [job] = all_enqueued(worker: ReplayWorker)
+      assert [job] = all_enqueued(worker: RefreshWorker)
       assert job.args == %{"division" => 4, "from" => "2026-04-01T19:00:00Z"}
-      assert job.worker == "Rinshan.Records.Ratings.ReplayWorker"
+      assert job.worker == "Rinshan.Records.Ratings.RefreshWorker"
 
       # cascade not yet applied: later game still holds its pre-backfill value
       assert later_alpha_before != nil
@@ -186,7 +186,7 @@ defmodule Rinshan.Records.RatingsTest do
       assert score_row(later.scores |> Ratings.finish_order() |> hd()).skill_mu ==
                later_alpha_before
 
-      assert perform_job(ReplayWorker, job.args) == :ok
+      assert perform_job(RefreshWorker, job.args) == :ok
       [later_entries] = fold_oracle([earlier, later]) |> Enum.drop(1)
       assert_scores_match(later_entries)
 
@@ -201,29 +201,29 @@ defmodule Rinshan.Records.RatingsTest do
       # earlier, but none of its players appear in the later game
       record(lb, ~U[2026-04-01 19:00:00Z], ~w(epsilon zeta eta theta))
 
-      assert all_enqueued(worker: ReplayWorker) == []
+      assert all_enqueued(worker: RefreshWorker) == []
     end
   end
 
-  describe "replay/2" do
-    test "is idempotent: a second full replay writes nothing" do
+  describe "refresh/2" do
+    test "is idempotent: a second full refresh writes nothing" do
       yonma(~U[2026-04-01 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
       yonma(~U[2026-04-08 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
 
-      assert Ratings.replay(4) == %{division: 4, games: 2, updated: 8, mode: :full}
-      assert Ratings.replay(4) == %{division: 4, games: 2, updated: 0, mode: :full}
+      assert Ratings.refresh(4) == %{division: 4, games: 2, updated: 8, scope: :full}
+      assert Ratings.refresh(4) == %{division: 4, games: 2, updated: 0, scope: :full}
     end
 
-    test "bounded replay touches only games at/after the boundary" do
+    test "bounded refresh touches only games at/after the boundary" do
       old = yonma(~U[2026-04-01 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
-      Ratings.replay(4)
+      Ratings.refresh(4)
       old = Repo.preload(old, :scores, force: true)
       old_snapshot = Enum.map(old.scores, &{&1.id, &1.skill_mu, &1.skill_sigma})
 
       fresh = yonma(~U[2026-04-08 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
 
-      assert Ratings.replay(4, from: ~U[2026-04-08 19:00:00Z]) ==
-               %{division: 4, games: 1, updated: 4, mode: :incremental}
+      assert Ratings.refresh(4, from: ~U[2026-04-08 19:00:00Z]) ==
+               %{division: 4, games: 1, updated: 4, scope: :incremental}
 
       # untouched history
       for {id, mu, sigma} <- old_snapshot,
@@ -237,14 +237,14 @@ defmodule Rinshan.Records.RatingsTest do
       assert_scores_match(fold_oracle([old, fresh]) |> List.last())
     end
 
-    test "a boundary with unrated history silently degrades to full replay" do
+    test "a boundary with unrated history silently degrades to full refresh" do
       yonma(~U[2026-04-01 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
       yonma(~U[2026-04-08 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
 
-      summary = Ratings.replay(4, from: ~U[2026-04-08 19:00:00Z])
+      summary = Ratings.refresh(4, from: ~U[2026-04-08 19:00:00Z])
 
-      # full mode: older games are in the walk, not just the boundary one
-      assert summary.mode == :full
+      # full scope: older games are in the walk, not just the boundary one
+      assert summary.scope == :full
       assert summary.games == 2
       assert summary.updated == 8
     end
@@ -263,11 +263,11 @@ defmodule Rinshan.Records.RatingsTest do
       alpha_id = player("alpha").id
       assert Ratings.current_rating(alpha_id, 3) != Ratings.current_rating(alpha_id, 4)
 
-      # and a full sanma replay cannot disturb yonma rows
+      # and a full sanma refresh cannot disturb yonma rows
       yonma_alpha = Enum.find(yonma_game.scores, &(&1.player_id == alpha_id))
       yonma_snapshot = {score_row(yonma_alpha).skill_mu, score_row(yonma_alpha).skill_sigma}
 
-      Ratings.replay(3)
+      Ratings.refresh(3)
 
       assert {score_row(yonma_alpha).skill_mu, score_row(yonma_alpha).skill_sigma} ==
                yonma_snapshot
@@ -389,7 +389,7 @@ defmodule Rinshan.Records.RatingsTest do
       assert delta < 0
     end
 
-    test "games awaiting replay yield no display data" do
+    test "games awaiting refresh yield no display data" do
       game = yonma(~U[2026-04-01 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
       assert Ratings.game_rating_deltas(game) == %{}
     end
@@ -429,32 +429,32 @@ defmodule Rinshan.Records.RatingsTest do
     end
   end
 
-  describe "ReplayWorker" do
+  describe "RefreshWorker" do
     test "schedule/2 coalesces identical pending jobs" do
       from = ~U[2026-04-01 19:00:00Z]
 
-      assert {:ok, %Oban.Job{}} = ReplayWorker.schedule(4, from)
-      assert {:ok, _} = ReplayWorker.schedule(4, from)
-      assert length(all_enqueued(worker: ReplayWorker)) == 1
+      assert {:ok, %Oban.Job{}} = RefreshWorker.schedule(4, from)
+      assert {:ok, _} = RefreshWorker.schedule(4, from)
+      assert length(all_enqueued(worker: RefreshWorker)) == 1
     end
 
     test "schedule/2 rejects unknown divisions" do
-      assert {:error, {:invalid_division, 5}} = ReplayWorker.schedule(5)
+      assert {:error, {:invalid_division, 5}} = RefreshWorker.schedule(5)
     end
 
     test "perform discards malformed args instead of retrying forever" do
       log =
         capture_log(fn ->
-          assert perform_job(ReplayWorker, %{"division" => 5}) == :ok
+          assert perform_job(RefreshWorker, %{"division" => 5}) == :ok
         end)
 
-      assert log =~ "discarding malformed replay job"
+      assert log =~ "discarding malformed refresh job"
     end
 
-    test "perform without a boundary runs a full replay" do
+    test "perform without a boundary runs a full refresh" do
       game = yonma(~U[2026-04-01 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
 
-      assert perform_job(ReplayWorker, %{"division" => 4}) == :ok
+      assert perform_job(RefreshWorker, %{"division" => 4}) == :ok
 
       assert Enum.all?(Repo.preload(game, :scores, force: true).scores, fn s ->
                is_float(s.skill_mu) and is_float(s.skill_sigma)
@@ -462,14 +462,14 @@ defmodule Rinshan.Records.RatingsTest do
     end
   end
 
-  describe "enqueue_replays/2" do
+  describe "enqueue_refreshes/2" do
     test "schedules one job per division with its bound" do
       bounds = %{3 => ~U[2026-04-01 19:00:00Z], 4 => ~U[2026-04-05 19:00:00Z]}
 
-      assert Ratings.enqueue_replays(bounds) == [3, 4]
+      assert Ratings.enqueue_refreshes(bounds) == [3, 4]
 
       enqueued =
-        all_enqueued(worker: ReplayWorker)
+        all_enqueued(worker: RefreshWorker)
         |> Enum.map(&{&1.args["division"], &1.args["from"]})
         |> Enum.sort()
 
@@ -477,8 +477,10 @@ defmodule Rinshan.Records.RatingsTest do
     end
 
     test "dry runs schedule nothing" do
-      assert Ratings.enqueue_replays(%{4 => ~U[2026-04-01 19:00:00Z]}, dry_run: true) == []
-      assert all_enqueued(worker: ReplayWorker) == []
+      assert Ratings.enqueue_refreshes(%{4 => ~U[2026-04-01 19:00:00Z]}, dry_run: true) ==
+               []
+
+      assert all_enqueued(worker: RefreshWorker) == []
     end
   end
 end

@@ -18,10 +18,10 @@ defmodule Rinshan.Records.Sheets.Import do
     answer.
   * Games are inserted through `Rinshan.Records.record_game/3` with
     `skip_ratings: true`, inheriting its validations and player
-    upsert/race handling. One bounded OpenSkill replay is scheduled per
+    upsert/race handling. One bounded rating refresh is scheduled per
     touched division at the end of the run (see
-    `Rinshan.Records.Ratings.enqueue_replays/2`). Sheet score math is the
-    source of truth; mismatches against ruleset-recomputed values surface
+    `Rinshan.Records.Ratings.enqueue_refreshes/2`). Sheet score math is
+    the source of truth; mismatches against ruleset-recomputed values surface
     as log warnings (see `Rinshan.Records.Sheets.PerPlayer`).
   """
 
@@ -70,7 +70,7 @@ defmodule Rinshan.Records.Sheets.Import do
   @spec sync_all(Keyword.t()) :: %{
           players: map(),
           leaderboards: [{String.t(), map()}],
-          replays: [Ratings.division()]
+          rating_refreshes: [Ratings.division()]
         }
   def sync_all(opts \\ []) do
     leaderboards =
@@ -98,14 +98,14 @@ defmodule Rinshan.Records.Sheets.Import do
         {leaderboard.name, put_games(leaderboard, games_for(leaderboard), opts)}
       end)
 
-    replays = summaries |> collect_bounds() |> Ratings.enqueue_replays(opts)
+    rating_refreshes = summaries |> collect_bounds() |> Ratings.enqueue_refreshes(opts)
 
-    %{players: players, leaderboards: summaries, replays: replays}
+    %{players: players, leaderboards: summaries, rating_refreshes: rating_refreshes}
   end
 
   # earliest inserted played_at per division across all boards of a run
   defp collect_bounds(summaries) do
-    for {_name, %{replay_bounds: bounds}} <- summaries, reduce: %{} do
+    for {_name, %{refresh_bounds: bounds}} <- summaries, reduce: %{} do
       acc ->
         Map.merge(acc, bounds, fn _division, existing, newer ->
           if DateTime.compare(newer, existing) == :lt, do: newer, else: existing
@@ -125,7 +125,12 @@ defmodule Rinshan.Records.Sheets.Import do
   @spec sync_leaderboard(Leaderboard.t(), Keyword.t()) :: {:ok, map()} | {:error, term()}
   def sync_leaderboard(%Leaderboard{} = leaderboard, opts \\ []) do
     with {:ok, summary} <- do_sync_leaderboard(leaderboard, opts) do
-      {:ok, Map.put(summary, :replays, Ratings.enqueue_replays(summary.replay_bounds, opts))}
+      {:ok,
+       Map.put(
+         summary,
+         :rating_refreshes,
+         Ratings.enqueue_refreshes(summary.refresh_bounds, opts)
+       )}
     end
   rescue
     error ->
@@ -317,15 +322,15 @@ defmodule Rinshan.Records.Sheets.Import do
   Games are inserted with `skip_ratings: true`: boards are processed
   one at a time, so inserts are not globally chronological and per-game
   inline rating would be wasted work. Callers feed the returned
-  `:replay_bounds` (earliest inserted `played_at` per division) into
-  `Rinshan.Records.Ratings.enqueue_replays/2` once the whole run ends.
+  `:refresh_bounds` (earliest inserted `played_at` per division) into
+  `Rinshan.Records.Ratings.enqueue_refreshes/2` once the whole run ends.
   """
   @spec put_games(Leaderboard.t(), [Format.game_params()], Keyword.t()) ::
           %{
             games_inserted: non_neg_integer(),
             games_skipped: non_neg_integer(),
             games_failed: non_neg_integer(),
-            replay_bounds: %{Rinshan.Records.Ratings.division() => DateTime.t()}
+            refresh_bounds: %{Rinshan.Records.Ratings.division() => DateTime.t()}
           }
   def put_games(%Leaderboard{} = leaderboard, game_attrs_list, opts \\ []) do
     dry_run = Keyword.get(opts, :dry_run, false)
@@ -334,7 +339,7 @@ defmodule Rinshan.Records.Sheets.Import do
     {counts, _seen} =
       Enum.reduce(
         game_attrs_list,
-        {%{games_inserted: 0, games_skipped: 0, games_failed: 0, replay_bounds: %{}}, seen},
+        {%{games_inserted: 0, games_skipped: 0, games_failed: 0, refresh_bounds: %{}}, seen},
         fn attrs, {counts, seen} ->
           played_at = attrs["played_at"]
 
@@ -352,7 +357,7 @@ defmodule Rinshan.Records.Sheets.Import do
                   counts =
                     counts
                     |> bump(:games_inserted)
-                    |> track_replay_bound(game, played_at)
+                    |> track_refresh_bound(game, played_at)
 
                   {counts, MapSet.put(seen, played_at)}
 
@@ -369,13 +374,13 @@ defmodule Rinshan.Records.Sheets.Import do
 
   defp bump(counts, key), do: %{counts | key => Map.get(counts, key) + 1}
 
-  defp track_replay_bound(counts, %Game{player_count: division}, played_at) do
+  defp track_refresh_bound(counts, %Game{player_count: division}, played_at) do
     bounds =
-      Map.update(counts.replay_bounds, division, played_at, fn existing ->
+      Map.update(counts.refresh_bounds, division, played_at, fn existing ->
         if DateTime.compare(played_at, existing) == :lt, do: played_at, else: existing
       end)
 
-    %{counts | replay_bounds: bounds}
+    %{counts | refresh_bounds: bounds}
   end
 
   defp log_game_failure(leaderboard, attrs, changeset) do

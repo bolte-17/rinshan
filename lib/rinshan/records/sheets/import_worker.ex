@@ -79,7 +79,7 @@ defmodule Rinshan.Records.Sheets.ImportWorker do
          players_updated: summary.players.players_updated,
          games_inserted: board_sum(summary, :games_inserted),
          games_failed: board_sum(summary, :games_failed),
-         replays: summary.replays
+         rating_refreshes: summary.rating_refreshes
        }}
     end
   end
@@ -100,16 +100,16 @@ defmodule Rinshan.Records.Sheets.ImportWorker do
 
   defp cycle_boundary(now) do
     {:ok, et_now} = DateTime.shift_zone(now, @timezone)
-    today = DateTime.new!(DateTime.to_date(et_now), refresh_clock(), @timezone)
+    today = DateTime.new!(DateTime.to_date(et_now), cycle_clock(), @timezone)
 
     if DateTime.compare(et_now, today) == :lt do
-      DateTime.new!(Date.add(DateTime.to_date(et_now), -1), refresh_clock(), @timezone)
+      DateTime.new!(Date.add(DateTime.to_date(et_now), -1), cycle_clock(), @timezone)
     else
       today
     end
   end
 
-  defp refresh_clock, do: ~T[18:00:00.000000]
+  defp cycle_clock, do: ~T[18:00:00.000000]
 
   # Cycle rolls over at 6pm Eastern: records are keyed in the 1-6pm window,
   # so evening visitors (during games) see the fresh day without waiting
@@ -118,7 +118,7 @@ defmodule Rinshan.Records.Sheets.ImportWorker do
   defp summarize(summary) do
     "players created=#{summary.players.players_created} updated=#{summary.players.players_updated} | " <>
       "games inserted=#{board_sum(summary, :games_inserted)} skipped=#{board_sum(summary, :games_skipped)} " <>
-      "failed=#{board_sum(summary, :games_failed)} | replay divisions=#{inspect(summary.replays)}"
+      "failed=#{board_sum(summary, :games_failed)} | rating_refreshes=#{inspect(summary.rating_refreshes)}"
   end
 
   defp board_sum(summary, key) do

@@ -303,9 +303,9 @@ defmodule Rinshan.Records do
 
   OpenSkill ratings (`skill_mu`/`skill_sigma`) are derived, not caller data:
   the game is rated inside this transaction via
-  `Rinshan.Records.Ratings.rate_and_stamp_new_game/1`, and a replay job is
-  scheduled when it lands before later games. Pass `skip_ratings: true`
-  for bulk imports that will trigger their own bounded replay instead
+  `Rinshan.Records.Ratings.rate_and_stamp_new_game/1`, and a rating refresh
+  job is scheduled when it lands before later games. Pass `skip_ratings: true`
+  for bulk imports that will trigger their own bounded refresh instead
   (see `Rinshan.Records.Sheets.Import`).
 
   Returns `{:ok, %Game{}}` with `scores` (and their `player`) preloaded, or
