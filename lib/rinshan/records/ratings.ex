@@ -323,6 +323,75 @@ defmodule Rinshan.Records.Ratings do
   end
 
   @doc """
+  Latest rating per player for a batch of players, as a map keyed by
+  player id. Players with no rated game in the division are **absent**
+  (untracked), unlike `current_rating/2` which defaults; walks past
+  unrated newest rows so a pending replay degrades gracefully.
+  """
+  @spec current_ratings([pos_integer()], division()) :: %{pos_integer() => rating()}
+  def current_ratings(player_ids, division) when division in @divisions do
+    from(s in Score,
+      join: g in assoc(s, :game),
+      where: s.player_id in ^player_ids and g.player_count == ^division,
+      order_by: [asc: s.player_id, desc: g.played_at, desc: g.id, desc: s.id],
+      select: {s.player_id, s.skill_mu, s.skill_sigma}
+    )
+    |> Repo.all()
+    |> Enum.reduce(%{}, fn
+      {player_id, mu, sigma}, acc when is_float(mu) and is_float(sigma) ->
+        Map.put_new(acc, player_id, {mu, sigma})
+
+      _row, acc ->
+        acc
+    end)
+  end
+
+  @doc """
+  An ordinal rating scaled to ELO-like integers (`mu - 3 sigma`, times
+  one hundred, rounded), the display convention carried over from the
+  prototype.
+  """
+  @spec ordinal_points(rating()) :: integer()
+  def ordinal_points(rating), do: round(Openskill.ordinal(rating) * 100)
+
+  @doc """
+  Per-player rating display data for a preloaded game:
+  `%{player_id => %{rating: post_game_rating, delta: integer | nil}}`.
+
+  The delta is the ELO-style points moved in that game (ordinal points
+  after minus before, both rounded, so displayed values add up).
+  Debutants get `delta: nil` - there is no settled prior to diff
+  against. Scores still awaiting their replay are omitted from the map.
+  """
+  @spec game_rating_deltas(Game.t()) :: %{
+          pos_integer() => %{rating: rating(), delta: integer() | nil}
+        }
+  def game_rating_deltas(%Game{} = game) do
+    player_ids = Enum.map(game.scores, & &1.player_id)
+
+    priors =
+      last_ratings_before(game.player_count, game.played_at,
+        game_id: game.id,
+        player_ids: player_ids
+      )
+
+    for score <- game.scores,
+        is_float(score.skill_mu),
+        into: %{} do
+      after_rating = {score.skill_mu, score.skill_sigma}
+      before = Map.fetch(priors, score.player_id)
+
+      delta =
+        case before do
+          {:ok, prior} -> ordinal_points(after_rating) - ordinal_points(prior)
+          :error -> nil
+        end
+
+      {score.player_id, %{rating: after_rating, delta: delta}}
+    end
+  end
+
+  @doc """
   The player's rated games in `division`, oldest first, each with the
   rating `:before` and `:after` the game - the per-game change data for
   history displays. Unrated rows (incomplete chain) are omitted.

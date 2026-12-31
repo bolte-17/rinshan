@@ -546,4 +546,22 @@ defmodule RinshanWeb.CoreComponents do
     </time>
     """
   end
+
+  @doc """
+  Formats an OpenSkill rating as an ELO-style integer (ordinal x100),
+  suffixed with `?` while sigma is still wide (few games rated).
+  """
+  def display_skill({mu, sigma}) when is_float(mu) and is_float(sigma) do
+    points = Rinshan.Records.Ratings.ordinal_points({mu, sigma})
+
+    if sigma > 7.5, do: "#{points}?", else: Integer.to_string(points)
+  end
+
+  def display_skill(_rating), do: "–"
+
+  @doc "Signed ELO-style skill change string for game cards; nil renders nothing."
+  def display_skill_delta(nil), do: nil
+  def display_skill_delta(0), do: "±0"
+  def display_skill_delta(delta) when is_integer(delta) and delta > 0, do: "+#{delta}"
+  def display_skill_delta(delta) when is_integer(delta), do: Integer.to_string(delta)
 end

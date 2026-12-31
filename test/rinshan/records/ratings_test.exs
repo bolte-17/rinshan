@@ -297,6 +297,75 @@ defmodule Rinshan.Records.RatingsTest do
     end
   end
 
+  describe "current_ratings/2" do
+    test "returns each tracked player's latest rating; untracked players are absent" do
+      lb = RecordsFixtures.leaderboard_fixture()
+      field = Enum.take(@players, 4)
+      record(lb, ~U[2026-04-01 19:00:00Z], field)
+      record(lb, ~U[2026-04-08 19:00:00Z], field)
+
+      alpha = player("alpha")
+      ratings = Ratings.current_ratings([alpha.id], 4)
+
+      assert ratings[alpha.id] == Ratings.current_rating(alpha.id, 4)
+      # no sanma history in this division at all -> absent from the map
+      assert Ratings.current_ratings([alpha.id], 3) == %{}
+      assert Ratings.current_ratings([], 3) == %{}
+    end
+
+    test "walks past an unrated newest row" do
+      lb = RecordsFixtures.leaderboard_fixture()
+      field = Enum.take(@players, 4)
+      rated = record(lb, ~U[2026-04-01 19:00:00Z], field)
+      record(lb, ~U[2026-04-08 19:00:00Z], field, skip_ratings: true)
+
+      alpha = player("alpha")
+      winner = Enum.find(rated.scores, &(&1.player_id == alpha.id))
+
+      assert Ratings.current_ratings([alpha.id], 4)[alpha.id] ==
+               {winner.skill_mu, winner.skill_sigma}
+    end
+  end
+
+  describe "game_rating_deltas/1" do
+    test "debut games have ratings but no deltas" do
+      game = yonma(~U[2026-04-01 19:00:00Z], Enum.take(@players, 4))
+      deltas = Ratings.game_rating_deltas(game)
+
+      assert map_size(deltas) == 4
+
+      assert Enum.all?(deltas, fn {_id, %{rating: {mu, _}, delta: delta}} ->
+               is_float(mu) and is_nil(delta)
+             end)
+    end
+
+    test "repeat players get integer ELO-style deltas matching stored ratings" do
+      lb = RecordsFixtures.leaderboard_fixture()
+      field = Enum.take(@players, 4)
+      first = record(lb, ~U[2026-04-01 19:00:00Z], field)
+      second = record(lb, ~U[2026-04-08 19:00:00Z], Enum.reverse(field))
+
+      alpha = player("alpha")
+      before_rating = Enum.find(first.scores, &(&1.player_id == alpha.id))
+      after_rating = Enum.find(second.scores, &(&1.player_id == alpha.id))
+
+      expected =
+        Ratings.ordinal_points({after_rating.skill_mu, after_rating.skill_sigma}) -
+          Ratings.ordinal_points({before_rating.skill_mu, before_rating.skill_sigma})
+
+      assert %{delta: delta} = Map.fetch!(Ratings.game_rating_deltas(second), alpha.id)
+      assert delta == expected
+
+      # alpha came last in the second game against a known field
+      assert delta < 0
+    end
+
+    test "games awaiting replay yield no display data" do
+      game = yonma(~U[2026-04-01 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
+      assert Ratings.game_rating_deltas(game) == %{}
+    end
+  end
+
   describe "read helpers" do
     test "current_rating defaults for untracked players" do
       assert Ratings.current_rating(999_999, 4) == Ratings.default_rating()
