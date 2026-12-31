@@ -10,8 +10,13 @@ import Config
 # Oban: persistent jobs for OpenSkill rating replays (see Rinshan.Records.Ratings)
 config :rinshan, Oban,
   repo: Rinshan.Repo,
-  queues: [ratings: 1],
-  pruner: [max_age: {7, :day}]
+  queues: [ratings: 1, imports: 1],
+  pruner: [max_age: {7, :day}],
+  cron: [
+    crontab: [
+      {"0 9 * * *", Rinshan.Records.Sheets.ImportWorker, timezone: "America/New_York"}
+    ]
+  ]
 
 config :rinshan,
   ecto_repos: [Rinshan.Repo],

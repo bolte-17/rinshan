@@ -35,10 +35,17 @@ Deliberate compromises and known limits:
 ## Oban
 
 Added 2026-12-31 for rating cascade jobs (`ReplayWorker`, queue
-`:ratings`). Scheduling the recurring sheet import is now natural: an
-`Oban.Cron` stage (`queues`/`plugins` style config already in `config.exs`)
-replaces the fly-cron entry from the original plan, and
-`Rinshan.Records.Sheets.Import.sync_all/1` is unattended-safe.
+`:ratings`). Daily sheet import runs via the top-level `:cron` service key
+in `config.exs` (`ImportWorker`, `0 9 * * *` America/New_York, queue
+`:imports` limit 1 - runs never overlap within a node). Verified live with
+a temporary `* * * * *` override: cron inserted and the queue executed the
+job.
+
+Free-Oban cron inserts only when a minute boundary matches the expression
+while the node holds Peer leadership - a server asleep at 9am ET skips
+that day's run entirely (no catch-up; that's `Oban.Pro.Cron`'s
+`keep_catchup`). Acceptable for a club site; worst case the next day's run
+imports everything anyway.
 
 ## TODO: Collapse migrations
 
