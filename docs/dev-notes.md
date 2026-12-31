@@ -35,20 +35,23 @@ Deliberate compromises and known limits:
 ## Oban
 
 Added 2026-12-31 for rating cascade jobs (`ReplayWorker`, queue
-`:ratings`). Daily sheet import runs as a **gated cron tick**: a
-`*/15 * * * *` crontab entry (`config.exs`) enqueues `ImportWorker` with
-`args: %{"gated" => true}`, and the worker no-ops if a completed
-`ImportWorker` job already finished today (Eastern) — checked against
-`oban_jobs` itself (pruner keeps 7 days), so no extra state table exists.
+`:ratings`). **Gated cron tick**: a `*/15 * * * *` crontab entry (`config.exs`)
+enqueues `ImportWorker` with `args: %{"gated" => true}`, and the worker
+no-ops if a completed `ImportWorker` job already finished today (Eastern)
+— checked against `oban_jobs` itself (pruner keeps 7 days), so no extra
+state table exists. `ImportBootTick` (supervision child) also enqueues a
+gated tick ~15s after **every boot**, deduplicated within a 60s window.
 
 Why not `0 9 * * *`: the Fly deployment uses scale-to-zero
-(`min_machines_running = 0`) and free Oban cron inserts only at the exact
-matching minute while alive, so a wall-clock entry would fire almost
-never. The tick design means the *first visitor of the day* triggers the
-import within 15 minutes of arriving; zero-traffic days import nothing
-(consistent with nothing being read). Ungated `ImportWorker` inserts, and
-the `mix rinshan.import_sheets` task, still force immediate runs. The
-`imports` queue is concurrency 1, so ticks never overlap.
+(`min_machines_running = 0`), the proxy stops a lone idle machine within
+a few minutes, and background work is not load — a wall-clock entry would
+fire only if some request kept the machine alive exactly at that minute.
+Now *any* visitor (even one who bounces immediately) schedules the day's
+import, and the durable job row drains on whatever boot follows if the
+machine dies first. Zero-traffic days import nothing, consistent with
+nothing being read. Ungated `ImportWorker` inserts and the
+`mix rinshan.import_sheets` task force immediate runs. The `imports`
+queue is concurrency 1, so runs never overlap on a node.
 
 ## TODO: Collapse migrations
 

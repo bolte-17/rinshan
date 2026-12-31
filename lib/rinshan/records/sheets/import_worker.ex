@@ -15,6 +15,10 @@ defmodule Rinshan.Records.Sheets.ImportWorker do
   The guard reads `oban_jobs` itself — completed rows survive 7 days under
   the pruner config, so no extra state table is needed.
 
+  `Rinshan.Records.Sheets.ImportBootTick` additionally enqueues one
+  gated tick on every application boot, so waking the scale-to-zero
+  server imports without waiting for a cron boundary.
+
   `sync_all/1` contains per-board sheet/DB failures as warnings, so this
   worker normally succeeds even when some workbooks are unreadable; only
   infrastructure errors (e.g. the repo being down) reach Oban retries.
@@ -34,6 +38,31 @@ defmodule Rinshan.Records.Sheets.ImportWorker do
 
   @timezone "America/New_York"
   @worker Enum.join(Module.split(__MODULE__), ".")
+  @tick_coalesce_seconds 60
+
+  @doc """
+  Enqueues a gated import tick (skips if today's run already completed).
+  Options: `:delay` (seconds, default 0) and `:tags`. Identical ticks
+  within a minute collapse to one job, covering boot storms and
+  cron/manual overlap.
+  """
+  @spec schedule_gated_tick(Keyword.t()) :: {:ok, Oban.Job.t() | nil} | {:error, term()}
+  def schedule_gated_tick(opts \\ []) do
+    job_opts =
+      [
+        unique: [
+          fields: [:args],
+          period: @tick_coalesce_seconds,
+          states: [:scheduled, :available]
+        ]
+      ]
+      |> Keyword.merge(
+        if(delay = opts[:delay], do: [scheduled_in: delay], else: []) ++
+          if(tags = opts[:tags], do: [tags: tags], else: [])
+      )
+
+    Oban.insert(__MODULE__.new(%{"gated" => true}, job_opts))
+  end
 
   @impl true
   def perform(%Oban.Job{args: args}) do

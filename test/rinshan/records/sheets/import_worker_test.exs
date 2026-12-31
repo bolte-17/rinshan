@@ -121,4 +121,32 @@ defmodule Rinshan.Records.Sheets.ImportWorkerTest do
       assert Keyword.get(opts, :args) == %{"gated" => true}
     end
   end
+
+  describe "schedule_gated_tick/1" do
+    test "enqueues a delayed gated job" do
+      assert {:ok, job} = ImportWorker.schedule_gated_tick(delay: 15, tags: ["boot"])
+      assert job.args == %{"gated" => true}
+      assert job.queue == "imports"
+
+      assert [enqueued] = all_enqueued(worker: ImportWorker)
+      assert enqueued.args == %{"gated" => true}
+      assert DateTime.compare(enqueued.scheduled_at, DateTime.utc_now()) == :gt
+    end
+
+    test "identical ticks within the coalescing window collapse to one job" do
+      assert {:ok, first} = ImportWorker.schedule_gated_tick(delay: 15)
+
+      # conflicts return the pending job rather than inserting a row
+      assert {:ok, %Oban.Job{}} = ImportWorker.schedule_gated_tick(delay: 15)
+
+      assert [enqueued] = all_enqueued(worker: ImportWorker)
+      assert enqueued.id == first.id
+    end
+
+    test "boot ticks are skipped in the test environment by design" do
+      # Oban testing mode is the guard; run/0 must not insert anything
+      assert Rinshan.Records.Sheets.ImportBootTick.run() == :ok
+      assert all_enqueued(worker: ImportWorker) == []
+    end
+  end
 end
