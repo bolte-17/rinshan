@@ -2,10 +2,12 @@
 
 ## OpenSkill Ratings
 
-Per-division rating chains (`Rinshan.Records.Ratings`): sanma and yonma are
-independent and persist across yearly leaderboards. Post-game `(mu, sigma)`
-lives on `scores.skill_mu`/`skill_sigma`; pre-game rating and per-game deltas
-are derived from chain order at read time (`rating_history/2`), so no cache
+Each player carries one rating per table size (sanma and yonma are
+independent; a rating persists across yearly leaderboards). Internally
+this is implemented as a chronological fold
+(`Rinshan.Records.Ratings.refresh/2`). Post-game `(mu, sigma)` lives on
+`scores.skill_mu`/`skill_sigma`; pre-game rating and per-game deltas are
+derived from game order at read time (`rating_history/2`), so no cache
 columns exist on `players` yet - add them only if the leaderboard page query
 pattern demands it.
 
@@ -20,15 +22,16 @@ Deliberate compromises and known limits:
   numbers against current openskill.me calculators; internal consistency is
   all that is promised.
 * The rating fast path (inline stamp in `record_game`) races on simultaneous
-  same-division inserts by design; the cascade refresh job is the convergence
+  same-player_count inserts by design; the cascade refresh job is the convergence
   mechanism (idempotent, writes only changed rows).
 * Backfill/re-pair after manual DB edits with `mix rinshan.refresh_ratings`.
   The boundary-seeded refresh assumes older rows are rated and unchanged; the
   unrated-history precheck falls back to full refresh when that is violated.
 * The leaderboard table's Rating column is **board-frozen** (`current_ratings/3`
   with `leaderboard_id:`): each player's value as of their last game on that
-  leaderboard, not their global latest - season pages stay stable as chains
-  move on. Game-card deltas are always at-chain-time.
+  leaderboard, not their global latest - season pages stay stable as the
+  overall ratings move on. Game-card deltas always reflect the rating
+  history at that point in time.
 * Dev database was backfilled 2026-12-31 (477 games / 1738 scores; second run
   updates 0).
 

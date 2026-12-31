@@ -1,15 +1,15 @@
 defmodule Mix.Tasks.Rinshan.RefreshRatings do
   use Mix.Task
 
-  @shortdoc "Refresh OpenSkill rating chains from game history"
+  @shortdoc "Re-derive OpenSkill ratings from game history"
 
   @moduledoc """
   Walks recorded games in chronological order and rewrites `skill_mu` /
   `skill_sigma` on their scores (see `Rinshan.Records.Ratings.refresh/2`).
 
-      mix rinshan.refresh_ratings                              # both divisions, full
-      mix rinshan.refresh_ratings --division 3
-      mix rinshan.refresh_ratings --division 4 --from 2026-10-01T00:00:00Z
+      mix rinshan.refresh_ratings                              # both player counts, full
+      mix rinshan.refresh_ratings --player-count 3
+      mix rinshan.refresh_ratings --player-count 4 --from 2026-10-01T00:00:00Z
 
   Idempotent and only writes changed rows; use it after manual database
   edits or to backfill ratings for previously imported games. `--from`
@@ -25,18 +25,20 @@ defmodule Mix.Tasks.Rinshan.RefreshRatings do
 
     {parsed, _, _} =
       OptionParser.parse(args,
-        switches: [division: :integer, from: :string],
-        aliases: [d: :division, f: :from]
+        switches: [player_count: :integer, from: :string],
+        aliases: [c: :player_count, f: :from]
       )
 
-    divisions = if parsed[:division], do: [parsed[:division]], else: Ratings.divisions()
+    player_counts =
+      if parsed[:player_count], do: [parsed[:player_count]], else: Ratings.player_counts()
+
     from = parse_from(parsed[:from])
 
-    for division <- divisions do
-      summary = Ratings.refresh(division, from: from)
+    for player_count <- player_counts do
+      summary = Ratings.refresh(player_count, from: from)
 
       IO.puts(
-        "division #{division}: scope=#{summary.scope} " <>
+        "player count #{player_count}: scope=#{summary.scope} " <>
           "games=#{summary.games} updated=#{summary.updated}"
       )
     end

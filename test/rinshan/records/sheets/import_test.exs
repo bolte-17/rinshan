@@ -291,7 +291,7 @@ defmodule Rinshan.Records.Sheets.ImportTest do
       })
     end
 
-    test "skips inline rating and tracks the earliest inserted game per division",
+    test "skips inline rating and tracks the earliest inserted game per player count",
          %{leaderboard: leaderboard} do
       early = game_attrs(3, "alice")
       late = yonma_attrs(7, "bob")
@@ -327,7 +327,7 @@ defmodule Rinshan.Records.Sheets.ImportTest do
     alias Rinshan.Records.{Ratings, Score}
     alias Rinshan.Records.Ratings.RefreshWorker
 
-    test "enqueue_refreshes turns run bounds into one job per touched division" do
+    test "enqueue_refreshes turns run bounds into one job per touched player count" do
       bounds = %{3 => ~U[2026-03-01 20:03:00Z], 4 => ~U[2026-03-01 20:07:00Z]}
 
       assert Ratings.enqueue_refreshes(bounds) == [3, 4]

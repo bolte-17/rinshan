@@ -252,7 +252,7 @@ defmodule Rinshan.Records do
     |> attach_ratings(leaderboard_id, player_count)
   end
 
-  # Ratings chains are global per division, but the board's table shows each
+  # A player's rating is global per table size, but the board's table shows each
   # player's rating frozen at their last game *on that leaderboard*.
   defp attach_ratings(rows, leaderboard_id, player_count) when player_count in [3, 4] do
     ratings =

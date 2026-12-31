@@ -177,7 +177,7 @@ defmodule Rinshan.Records.RatingsTest do
       assert Enum.all?(earlier.scores, &is_float(&1.skill_mu))
 
       assert [job] = all_enqueued(worker: RefreshWorker)
-      assert job.args == %{"division" => 4, "from" => "2026-04-01T19:00:00Z"}
+      assert job.args == %{"player_count" => 4, "from" => "2026-04-01T19:00:00Z"}
       assert job.worker == "Rinshan.Records.Ratings.RefreshWorker"
 
       # cascade not yet applied: later game still holds its pre-backfill value
@@ -210,8 +210,8 @@ defmodule Rinshan.Records.RatingsTest do
       yonma(~U[2026-04-01 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
       yonma(~U[2026-04-08 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
 
-      assert Ratings.refresh(4) == %{division: 4, games: 2, updated: 8, scope: :full}
-      assert Ratings.refresh(4) == %{division: 4, games: 2, updated: 0, scope: :full}
+      assert Ratings.refresh(4) == %{player_count: 4, games: 2, updated: 8, scope: :full}
+      assert Ratings.refresh(4) == %{player_count: 4, games: 2, updated: 0, scope: :full}
     end
 
     test "bounded refresh touches only games at/after the boundary" do
@@ -223,7 +223,7 @@ defmodule Rinshan.Records.RatingsTest do
       fresh = yonma(~U[2026-04-08 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
 
       assert Ratings.refresh(4, from: ~U[2026-04-08 19:00:00Z]) ==
-               %{division: 4, games: 1, updated: 4, scope: :incremental}
+               %{player_count: 4, games: 1, updated: 4, scope: :incremental}
 
       # untouched history
       for {id, mu, sigma} <- old_snapshot,
@@ -249,7 +249,7 @@ defmodule Rinshan.Records.RatingsTest do
       assert summary.updated == 8
     end
 
-    test "sanma and yonma chains are independent" do
+    test "sanma and yonma ratings are independent" do
       lb = RecordsFixtures.leaderboard_fixture()
       yonma_game = record(lb, ~U[2026-04-01 19:00:00Z], Enum.take(@players, 4))
       sanma_game = sanma(~U[2026-04-08 19:00:00Z], Enum.take(@players, 4))
@@ -273,7 +273,7 @@ defmodule Rinshan.Records.RatingsTest do
                yonma_snapshot
     end
 
-    test "chains persist across yearly leaderboards" do
+    test "ratings persist across yearly leaderboards" do
       t1 = ~U[2026-04-01 19:00:00Z]
       t2 = ~U[2027-04-01 19:00:00Z]
 
@@ -308,7 +308,7 @@ defmodule Rinshan.Records.RatingsTest do
       ratings = Ratings.current_ratings([alpha.id], 4)
 
       assert ratings[alpha.id] == Ratings.current_rating(alpha.id, 4)
-      # no sanma history in this division at all -> absent from the map
+      # no sanma history in this player_count at all -> absent from the map
       assert Ratings.current_ratings([alpha.id], 3) == %{}
       assert Ratings.current_ratings([], 3) == %{}
     end
@@ -438,14 +438,14 @@ defmodule Rinshan.Records.RatingsTest do
       assert length(all_enqueued(worker: RefreshWorker)) == 1
     end
 
-    test "schedule/2 rejects unknown divisions" do
-      assert {:error, {:invalid_division, 5}} = RefreshWorker.schedule(5)
+    test "schedule/2 rejects unknown player_counts" do
+      assert {:error, {:invalid_player_count, 5}} = RefreshWorker.schedule(5)
     end
 
     test "perform discards malformed args instead of retrying forever" do
       log =
         capture_log(fn ->
-          assert perform_job(RefreshWorker, %{"division" => 5}) == :ok
+          assert perform_job(RefreshWorker, %{"player_count" => 5}) == :ok
         end)
 
       assert log =~ "discarding malformed refresh job"
@@ -454,7 +454,7 @@ defmodule Rinshan.Records.RatingsTest do
     test "perform without a boundary runs a full refresh" do
       game = yonma(~U[2026-04-01 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
 
-      assert perform_job(RefreshWorker, %{"division" => 4}) == :ok
+      assert perform_job(RefreshWorker, %{"player_count" => 4}) == :ok
 
       assert Enum.all?(Repo.preload(game, :scores, force: true).scores, fn s ->
                is_float(s.skill_mu) and is_float(s.skill_sigma)
@@ -463,14 +463,14 @@ defmodule Rinshan.Records.RatingsTest do
   end
 
   describe "enqueue_refreshes/2" do
-    test "schedules one job per division with its bound" do
+    test "schedules one job per player count with its bound" do
       bounds = %{3 => ~U[2026-04-01 19:00:00Z], 4 => ~U[2026-04-05 19:00:00Z]}
 
       assert Ratings.enqueue_refreshes(bounds) == [3, 4]
 
       enqueued =
         all_enqueued(worker: RefreshWorker)
-        |> Enum.map(&{&1.args["division"], &1.args["from"]})
+        |> Enum.map(&{&1.args["player_count"], &1.args["from"]})
         |> Enum.sort()
 
       assert enqueued == [{3, "2026-04-01T19:00:00Z"}, {4, "2026-04-05T19:00:00Z"}]

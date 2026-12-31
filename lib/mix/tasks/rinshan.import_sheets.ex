@@ -63,8 +63,8 @@ defmodule Mix.Tasks.Rinshan.ImportSheets do
 
   defp print_rating_refreshes([]), do: :ok
 
-  defp print_rating_refreshes(divisions) do
-    IO.puts("rating rating_refreshes scheduled: #{Enum.join(divisions, ", ")}")
+  defp print_rating_refreshes(player_counts) do
+    IO.puts("rating rating_refreshes scheduled: #{Enum.join(player_counts, ", ")}")
   end
 
   defp format_line(name, %{games_inserted: inserted} = counts) do

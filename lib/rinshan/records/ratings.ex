@@ -1,37 +1,39 @@
 defmodule Rinshan.Records.Ratings do
   @moduledoc """
-  OpenSkill rating chains for leaderboard play.
+  OpenSkill ratings for leaderboard play.
 
   ## Model
 
-  Ratings are maintained per **division** - sanma (`player_count: 3`) and
-  yonma (`player_count: 4`) are independent chains that persist across
-  yearly leaderboards, so a refresh spans every board. Only finishing place
-  affects ratings, never margin of victory; tied ranks are broken
+  Each player carries one **rating** per table size: sanma and yonma are
+  tracked independently and never influence each other. A rating persists
+  across yearly leaderboards — it is a mutable property of the player,
+  not of a board — so a refresh spans every board. Only finishing place
+  changes a rating, never margin of victory; tied ranks are broken
   headbump-style (east, south, west, north) by `finish_order/1` even for
   games whose settlement shared uma.
 
   Every `Score` row stores the player's **post-game** `(mu, sigma)`. The
-  rating entering a game is therefore the most recent rated score in the
-  same division, or `default_rating/0` for a debut, which makes per-game
-  changes (`rating_history/2`) derivable without extra columns.
+  rating entering a game is therefore their most recent rated score at
+  the same `player_count` (3 sanma, 4 yonma), or `default_rating/0` for
+  a debut — which makes per-game changes (`rating_history/2`) derivable
+  without extra columns.
 
-  ## Refresh is the cascade fixer
+  ## Implementation
 
-  The chain is a fold over games in `(played_at, id)` order. Inserting a
-  game older than existing ones invalidates every later game for its
-  participants; rather than tracking that dependency set, `refresh/2`
-  refreshes the chain. With a `:from` boundary it seeds the fold from
+  Internally a rating is a fold over games in `(played_at, id)` order.
+  Inserting a game older than existing ones invalidates every later game
+  for its participants; rather than tracking that dependency set,
+  `refresh/2` re-walks the fold. With a `:from` boundary it seeds from
   stored priors and processes only newer games; the boundary is honored
   only if everything older is already rated, otherwise the refresh falls
-  back to full. Writes skip scores whose values already match, so refreshes
-  are idempotent and cheap.
+  back to full. Writes skip scores whose values already match, so
+  refreshes are idempotent and cheap.
 
   Insert paths: `rate_and_stamp_new_game/1` (used by
   `Rinshan.Records.record_game/3`) rates a fresh game inline and schedules
   `Rinshan.Records.Ratings.RefreshWorker` only when later games exist. The
   Sheets importer skips inline rating entirely and enqueues one bounded
-  refresh per touched division after each run.
+  refresh per touched player count after each run.
   """
 
   import Ecto.Query, warn: false
@@ -41,19 +43,19 @@ defmodule Rinshan.Records.Ratings do
   alias Rinshan.Records.{Game, Score, Seat}
   alias Rinshan.Records.Ratings.RefreshWorker
 
-  @type division :: 3 | 4
+  @type player_count :: 3 | 4
   @type rating :: {float(), float()}
 
-  @divisions [3, 4]
+  @player_counts [3, 4]
   @seat_positions Enum.with_index(Seat.all())
   # unknown seats sort after every known wind
   @unseated length(Seat.all())
 
-  @doc "The tracked divisions (`3` = sanma, `4` = yonma)."
-  @spec divisions() :: [division()]
-  def divisions, do: @divisions
+  @doc "The tracked player counts (`3` = sanma, `4` = yonma)."
+  @spec player_counts() :: [player_count()]
+  def player_counts, do: @player_counts
 
-  @doc "Starting rating for a player with no history in the division."
+  @doc "Starting rating for a player with no history at that player count."
   @spec default_rating() :: rating()
   def default_rating, do: Openskill.rating()
 
@@ -99,23 +101,23 @@ defmodule Rinshan.Records.Ratings do
   end
 
   @doc """
-  Refreshes the rating chain for `division`, returning
-  `%{division: _, games: _, updated: _, scope: :full | :incremental}`.
+  Refreshes the rating history for `player_count`, returning
+  `%{player_count: _, games: _, updated: _, scope: :full | :incremental}`.
 
   Options:
 
   * `:from` - a `DateTime` boundary; only games at/after it are
     refreshed, seeded from stored priors. Silently degrades to a full
-    refresh when any older score in the division is unrated (the boundary
+    refresh when any older score for that player count is unrated (the boundary
     assumes "everything before is rated and unchanged").
   """
-  @spec refresh(division(), Keyword.t()) :: %{
-          division: division(),
+  @spec refresh(player_count(), Keyword.t()) :: %{
+          player_count: player_count(),
           games: non_neg_integer(),
           updated: non_neg_integer(),
           scope: :full | :incremental
         }
-  def refresh(division, opts \\ []) when division in @divisions do
+  def refresh(player_count, opts \\ []) when player_count in @player_counts do
     from = Keyword.get(opts, :from)
 
     {from, seed} =
@@ -123,22 +125,22 @@ defmodule Rinshan.Records.Ratings do
         is_nil(from) ->
           {nil, %{}}
 
-        unrated_before?(division, from) ->
+        unrated_before?(player_count, from) ->
           Logger.info(
-            "[Ratings] unrated history before boundary; refreshing division #{division} fully"
+            "[Ratings] unrated history before boundary; refreshing player_count #{player_count} fully"
           )
 
           {nil, %{}}
 
         true ->
-          {from, last_ratings_before(division, from)}
+          {from, last_ratings_before(player_count, from)}
       end
 
-    games = games_after(division, from)
+    games = games_after(player_count, from)
     {:ok, updated} = Repo.transaction(fn -> refresh_walk(games, seed) end)
 
     %{
-      division: division,
+      player_count: player_count,
       games: length(games),
       updated: updated,
       scope: if(from, do: :incremental, else: :full)
@@ -177,10 +179,10 @@ defmodule Rinshan.Records.Ratings do
 
   defp changed?(score, {mu, sigma}), do: score.skill_mu != mu or score.skill_sigma != sigma
 
-  defp games_after(division, from) do
+  defp games_after(player_count, from) do
     query =
       from(g in Game,
-        where: g.player_count == ^division,
+        where: g.player_count == ^player_count,
         order_by: [asc: g.played_at, asc: g.id],
         preload: [scores: []]
       )
@@ -189,16 +191,16 @@ defmodule Rinshan.Records.Ratings do
     Repo.all(query)
   end
 
-  defp unrated_before?(division, %DateTime{} = from) do
+  defp unrated_before?(player_count, %DateTime{} = from) do
     from(s in Score,
       join: g in assoc(s, :game),
-      where: g.player_count == ^division and g.played_at < ^from and is_nil(s.skill_mu)
+      where: g.player_count == ^player_count and g.played_at < ^from and is_nil(s.skill_mu)
     )
     |> Repo.exists?()
   end
 
   @doc """
-  Each player's most recent rating strictly before `before` in `division`,
+  Each player's most recent rating strictly before `before` for `player_count`,
   falling back to `default_rating/0` for unrated or absent players.
 
   Options:
@@ -208,16 +210,16 @@ defmodule Rinshan.Records.Ratings do
     greater ids (only smaller ids are "prior").
   * `:player_ids` - restrict the scan to the relevant players.
   """
-  @spec last_ratings_before(division(), DateTime.t(), Keyword.t()) ::
+  @spec last_ratings_before(player_count(), DateTime.t(), Keyword.t()) ::
           %{pos_integer() => rating()}
-  def last_ratings_before(division, %DateTime{} = before, opts \\ []) do
+  def last_ratings_before(player_count, %DateTime{} = before, opts \\ []) do
     game_id = Keyword.get(opts, :game_id)
     player_ids = Keyword.get(opts, :player_ids)
 
     query =
       from(s in Score,
         join: g in assoc(s, :game),
-        where: g.player_count == ^division,
+        where: g.player_count == ^player_count,
         order_by: [asc: g.played_at, asc: g.id],
         select: {s.player_id, s.skill_mu, s.skill_sigma}
       )
@@ -251,33 +253,33 @@ defmodule Rinshan.Records.Ratings do
   @doc """
   Rates a just-inserted game **within its own transaction**: stamps
   `skill_mu`/`skill_sigma` on its scores from stored priors and schedules
-  a division refresh when any participant has later games (backfill).
+  a rating refresh when any participant has later games (backfill).
 
   Returns the game with reloaded scores.
   """
   @spec rate_and_stamp_new_game(Game.t()) :: Game.t()
   def rate_and_stamp_new_game(%Game{} = game) do
-    division = game.player_count
+    player_count = game.player_count
     player_ids = Enum.map(game.scores, & &1.player_id)
 
     priors =
-      last_ratings_before(division, game.played_at, game_id: game.id, player_ids: player_ids)
+      last_ratings_before(player_count, game.played_at, game_id: game.id, player_ids: player_ids)
 
     for {score, {mu, sigma}} <- rate_game(priors, game.scores) do
       score |> Ecto.Changeset.change(skill_mu: mu, skill_sigma: sigma) |> Repo.update!()
     end
 
-    if later_games?(division, game, player_ids) do
-      {:ok, _job} = RefreshWorker.schedule(division, game.played_at)
+    if later_games?(player_count, game, player_ids) do
+      {:ok, _job} = RefreshWorker.schedule(player_count, game.played_at)
     end
 
     Repo.preload(game, [scores: [:player]], force: true)
   end
 
-  defp later_games?(division, %Game{} = game, player_ids) do
+  defp later_games?(player_count, %Game{} = game, player_ids) do
     from(s in Score,
       join: g in assoc(s, :game),
-      where: g.player_count == ^division and s.player_id in ^player_ids,
+      where: g.player_count == ^player_count and s.player_id in ^player_ids,
       where:
         g.played_at > ^game.played_at or
           (g.played_at == ^game.played_at and g.id > ^game.id)
@@ -286,30 +288,30 @@ defmodule Rinshan.Records.Ratings do
   end
 
   @doc """
-  Schedules one bounded refresh per division from a
-  `%{division => earliest inserted played_at}` map, returning the divisions
+  Schedules one bounded refresh per player count from a
+  `%{player_count => earliest inserted played_at}` map, returning the player counts
   enqueued. `dry_run: true` schedules nothing.
   """
-  @spec enqueue_refreshes(%{division() => DateTime.t()}, Keyword.t()) :: [division()]
+  @spec enqueue_refreshes(%{player_count() => DateTime.t()}, Keyword.t()) :: [player_count()]
   def enqueue_refreshes(bounds, opts \\ []) do
     if Keyword.get(opts, :dry_run, false) do
       []
     else
-      for {division, from} <- bounds do
-        {:ok, _job} = RefreshWorker.schedule(division, from)
-        division
+      for {player_count, from} <- bounds do
+        {:ok, _job} = RefreshWorker.schedule(player_count, from)
+        player_count
       end
       |> Enum.sort()
     end
   end
 
-  @doc "The player's latest division rating, or `default_rating/0`."
-  @spec current_rating(pos_integer(), division()) :: rating()
-  def current_rating(player_id, division) when division in @divisions do
+  @doc "The player's latest rating for `player_count`, or `default_rating/0`."
+  @spec current_rating(pos_integer(), player_count()) :: rating()
+  def current_rating(player_id, player_count) when player_count in @player_counts do
     result =
       from(s in Score,
         join: g in assoc(s, :game),
-        where: s.player_id == ^player_id and g.player_count == ^division,
+        where: s.player_id == ^player_id and g.player_count == ^player_count,
         order_by: [desc: g.played_at, desc: g.id, desc: s.id],
         limit: 1,
         select: {s.skill_mu, s.skill_sigma}
@@ -324,7 +326,7 @@ defmodule Rinshan.Records.Ratings do
 
   @doc """
   Latest rating per player for a batch of players, as a map keyed by
-  player id. Players with no rated game in the division are **absent**
+  player id. Players with no rated game at that player count are **absent**
   (untracked), unlike `current_rating/2` which defaults; walks past
   unrated newest rows so a pending refresh degrades gracefully.
 
@@ -332,17 +334,17 @@ defmodule Rinshan.Records.Ratings do
 
   * `:leaderboard_id` - restrict the walk to games on one leaderboard,
     yielding each player's rating **as of their last game on that board**
-    (the chain itself remains global per division).
+    (the chain itself remains global per player count).
   """
-  @spec current_ratings([pos_integer()], division(), Keyword.t()) ::
+  @spec current_ratings([pos_integer()], player_count(), Keyword.t()) ::
           %{pos_integer() => rating()}
-  def current_ratings(player_ids, division, opts \\ []) when division in @divisions do
+  def current_ratings(player_ids, player_count, opts \\ []) when player_count in @player_counts do
     leaderboard_id = Keyword.get(opts, :leaderboard_id)
 
     query =
       from(s in Score,
         join: g in assoc(s, :game),
-        where: s.player_id in ^player_ids and g.player_count == ^division,
+        where: s.player_id in ^player_ids and g.player_count == ^player_count,
         order_by: [asc: s.player_id, desc: g.played_at, desc: g.id, desc: s.id],
         select: {s.player_id, s.skill_mu, s.skill_sigma}
       )
@@ -411,16 +413,16 @@ defmodule Rinshan.Records.Ratings do
   end
 
   @doc """
-  The player's rated games in `division`, oldest first, each with the
+  The player's rated games in `player_count`, oldest first, each with the
   rating `:before` and `:after` the game - the per-game change data for
   history displays. Unrated rows (incomplete chain) are omitted.
   """
-  @spec rating_history(pos_integer(), division()) :: [map()]
-  def rating_history(player_id, division) when division in @divisions do
+  @spec rating_history(pos_integer(), player_count()) :: [map()]
+  def rating_history(player_id, player_count) when player_count in @player_counts do
     rows =
       from(s in Score,
         join: g in assoc(s, :game),
-        where: s.player_id == ^player_id and g.player_count == ^division,
+        where: s.player_id == ^player_id and g.player_count == ^player_count,
         order_by: [asc: g.played_at, asc: g.id, asc: s.id],
         select: %{
           game_id: g.id,
