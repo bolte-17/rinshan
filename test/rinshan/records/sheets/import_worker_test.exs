@@ -2,44 +2,123 @@ defmodule Rinshan.Records.Sheets.ImportWorkerTest do
   use Rinshan.DataCase
   use Oban.Testing, repo: Rinshan.Repo
 
+  alias Oban.Job
   alias Rinshan.Records
   alias Rinshan.Records.Game
   alias Rinshan.Records.Sheets.ImportWorker
   alias Rinshan.RecordsFixtures
   alias Rinshan.Repo
 
-  test "a run with no leaderboards completes cleanly" do
-    assert perform_job(ImportWorker, %{}) == :ok
+  @worker_name "Rinshan.Records.Sheets.ImportWorker"
+
+  defp completed_job(%DateTime{} = completed_at) do
+    %Job{
+      worker: @worker_name,
+      queue: "imports",
+      state: "completed",
+      args: %{"gated" => true},
+      completed_at: DateTime.truncate(completed_at, :microsecond)
+    }
+    |> Repo.insert!()
   end
 
-  test "unreachable sheets degrade to a clean run, not a retry" do
-    RecordsFixtures.leaderboard_fixture(%{
-      name: "Club 2026",
-      year: 2026,
-      sheets_id: "unreachable"
-    })
+  describe "completed_today?/1" do
+    test "marks runs since midnight Eastern as done" do
+      # now = Jul 4 02:00Z = Jul 3 22:00 EDT -> boundary Jul 3 04:00Z
+      now = ~U[2026-07-04 02:00:00.000000Z]
 
-    # no GSS auth exists in the test environment; failures are contained
-    # per board inside sync_all, so the job must still report success
-    assert perform_job(ImportWorker, %{}) == :ok
+      refute ImportWorker.completed_today?(now)
 
-    assert Repo.aggregate(Game, :count) == 0
-    assert Records.list_leaderboards() |> length() == 1
+      completed_job(~U[2026-07-04 01:00:00.000000Z])
+      assert ImportWorker.completed_today?(now)
+    end
+
+    test "yesterday-evening Eastern runs do not count" do
+      now = ~U[2026-07-04 02:00:00.000000Z]
+
+      # Jul 3 03:00Z = Jul 2 23:00 EDT: previous ET calendar day
+      completed_job(~U[2026-07-03 03:00:00.000000Z])
+      refute ImportWorker.completed_today?(now)
+    end
+
+    test "only completed jobs count" do
+      now = DateTime.utc_now()
+      completed = completed_job(now)
+
+      completed
+      |> Ecto.Changeset.change(state: "available", completed_at: nil)
+      |> Repo.update!()
+
+      refute ImportWorker.completed_today?(now)
+    end
+
+    test "other workers' completions are ignored" do
+      %Job{worker: "SomeOtherWorker", state: "completed", completed_at: DateTime.utc_now()}
+      |> Repo.insert!()
+
+      refute ImportWorker.completed_today?()
+    end
   end
 
-  test "queue keeps runs serialized" do
-    assert to_string(ImportWorker.__opts__()[:queue]) == "imports"
+  describe "perform" do
+    test "ungated jobs always run and report the summary" do
+      assert {:ok, result} = perform_job(ImportWorker, %{})
+
+      assert result == %{
+               players_created: 0,
+               players_updated: 0,
+               games_inserted: 0,
+               games_failed: 0,
+               replays: []
+             }
+    end
+
+    test "gated jobs skip once a same-day (ET) run completed" do
+      completed_job(DateTime.utc_now())
+
+      assert {:ok, %{skipped: :already_imported_today}} =
+               perform_job(ImportWorker, %{"gated" => true})
+    end
+
+    test "gated jobs run when the last completion predates today (ET)" do
+      completed_job(~U[2026-07-01 02:00:00.000000Z])
+
+      assert {:ok, result} = perform_job(ImportWorker, %{"gated" => true})
+      refute Map.has_key?(result, :skipped)
+    end
+
+    test "unreachable sheets degrade to a clean run, not a retry" do
+      RecordsFixtures.leaderboard_fixture(%{
+        name: "Club 2026",
+        year: 2026,
+        sheets_id: "unreachable"
+      })
+
+      # no GSS auth exists in the test environment; failures are contained
+      # per board inside sync_all, so the job must still report success
+      assert {:ok, result} = perform_job(ImportWorker, %{})
+      assert result.players_created == 0
+
+      assert Repo.aggregate(Game, :count) == 0
+      assert Records.list_leaderboards() |> length() == 1
+    end
   end
 
-  test "crontab entry targets this worker on a daily Eastern schedule" do
-    crontab =
-      :rinshan
-      |> Application.fetch_env!(Oban)
-      |> Keyword.fetch!(:cron)
-      |> Keyword.fetch!(:crontab)
+  describe "configuration" do
+    test "queue keeps runs serialized" do
+      assert to_string(ImportWorker.__opts__()[:queue]) == "imports"
+    end
 
-    assert [{expr, ImportWorker, opts}] = crontab
-    assert expr == "0 9 * * *"
-    assert Keyword.get(opts, :timezone) == "America/New_York"
+    test "crontab schedules a gated tick, not a wall-clock run" do
+      crontab =
+        :rinshan
+        |> Application.fetch_env!(Oban)
+        |> Keyword.fetch!(:cron)
+        |> Keyword.fetch!(:crontab)
+
+      assert [{expr, ImportWorker, opts}] = crontab
+      assert expr == "*/15 * * * *"
+      assert Keyword.get(opts, :args) == %{"gated" => true}
+    end
   end
 end

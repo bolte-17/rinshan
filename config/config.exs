@@ -14,7 +14,7 @@ config :rinshan, Oban,
   pruner: [max_age: {7, :day}],
   cron: [
     crontab: [
-      {"0 9 * * *", Rinshan.Records.Sheets.ImportWorker, timezone: "America/New_York"}
+      {"*/15 * * * *", Rinshan.Records.Sheets.ImportWorker, args: %{"gated" => true}}
     ]
   ]
 

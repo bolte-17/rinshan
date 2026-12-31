@@ -35,17 +35,20 @@ Deliberate compromises and known limits:
 ## Oban
 
 Added 2026-12-31 for rating cascade jobs (`ReplayWorker`, queue
-`:ratings`). Daily sheet import runs via the top-level `:cron` service key
-in `config.exs` (`ImportWorker`, `0 9 * * *` America/New_York, queue
-`:imports` limit 1 - runs never overlap within a node). Verified live with
-a temporary `* * * * *` override: cron inserted and the queue executed the
-job.
+`:ratings`). Daily sheet import runs as a **gated cron tick**: a
+`*/15 * * * *` crontab entry (`config.exs`) enqueues `ImportWorker` with
+`args: %{"gated" => true}`, and the worker no-ops if a completed
+`ImportWorker` job already finished today (Eastern) — checked against
+`oban_jobs` itself (pruner keeps 7 days), so no extra state table exists.
 
-Free-Oban cron inserts only when a minute boundary matches the expression
-while the node holds Peer leadership - a server asleep at 9am ET skips
-that day's run entirely (no catch-up; that's `Oban.Pro.Cron`'s
-`keep_catchup`). Acceptable for a club site; worst case the next day's run
-imports everything anyway.
+Why not `0 9 * * *`: the Fly deployment uses scale-to-zero
+(`min_machines_running = 0`) and free Oban cron inserts only at the exact
+matching minute while alive, so a wall-clock entry would fire almost
+never. The tick design means the *first visitor of the day* triggers the
+import within 15 minutes of arriving; zero-traffic days import nothing
+(consistent with nothing being read). Ungated `ImportWorker` inserts, and
+the `mix rinshan.import_sheets` task, still force immediate runs. The
+`imports` queue is concurrency 1, so ticks never overlap.
 
 ## TODO: Collapse migrations
 
