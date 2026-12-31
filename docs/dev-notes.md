@@ -1,5 +1,41 @@
 # Dev Notes
 
+## OpenSkill Ratings
+
+Per-division rating chains (`Rinshan.Records.Ratings`): sanma and yonma are
+independent and persist across yearly leaderboards. Post-game `(mu, sigma)`
+lives on `scores.skill_mu`/`skill_sigma`; pre-game rating and per-game deltas
+are derived from chain order at read time (`rating_history/2`), so no cache
+columns exist on `players` yet - add them only if the leaderboard page query
+pattern demands it.
+
+Deliberate compromises and known limits:
+
+* **Ties are head-bump broken for rating purposes** (`finish_order/1`), even
+  in split-uma games, because the Elixir `openskill` port (1.0.1) has no tie
+  support: `PlackettLuce.rate/2` ignores its options and ranks purely by
+  list position. If tie-correct math is ever wanted, it must be ported (the
+  Python/JS references support explicit `ranks` with duplicates).
+* `openskill` 1.0.1 is a port of an older JS release - do **not** cross-check
+  numbers against current openskill.me calculators; internal consistency is
+  all that is promised.
+* The rating fast path (inline stamp in `record_game`) races on simultaneous
+  same-division inserts by design; the cascade replay job is the convergence
+  mechanism (idempotent, writes only changed rows).
+* Backfill/re-pair after manual DB edits with `mix rinshan.replay_ratings`.
+  The boundary-seeded replay assumes older rows are rated and unchanged; the
+  unrated-history precheck falls back to full replay when that is violated.
+* Dev database was backfilled 2026-12-31 (477 games / 1738 scores; second run
+  updates 0).
+
+## Oban
+
+Added 2026-12-31 for rating cascade jobs (`ReplayWorker`, queue
+`:ratings`). Scheduling the recurring sheet import is now natural: an
+`Oban.Cron` stage (`queues`/`plugins` style config already in `config.exs`)
+replaces the fly-cron entry from the original plan, and
+`Rinshan.Records.Sheets.Import.sync_all/1` is unattended-safe.
+
 ## TODO: Collapse migrations
 
 The Fly deployment (`rinshan.fly.dev`) is a dev prototype with disposable data.
@@ -15,6 +51,10 @@ Fly databases, then re-run `mix run priv/repo/seeds.exs`.
 - Add `create unique_index(:leaderboards, [:name])`: seeds and any future
   re-seed rely on read-then-insert idempotency (`Repo.get_by` on name) with no
   constraint backing it, so concurrent or repeated seeding can duplicate rows.
+- Oban: inline `Oban.Migration.up()` (version 14 DDL + table comment) into the
+  collapsed migration instead of keeping `add_oban.exs` separate, and drop the
+  `oban_jobs` sequence assumptions by running it fresh; Oban manages its own
+  upgrade ladder from the embedded version marker.
 - Existing data is discarded, including on Fly. Confirm nothing needs preserving
   first.
 - Deploying a fresh `create` migration without resetting the Fly DB will fail.

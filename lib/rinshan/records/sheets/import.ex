@@ -16,10 +16,13 @@ defmodule Rinshan.Records.Sheets.Import do
   * A player already in the database keeps its `name` untouched. Genuinely
     empty fields (e.g. `paid_through`) are filled in when the registry has an
     answer.
-  * Games are inserted through `Rinshan.Records.record_game/2`, inheriting its
-    validations and player upsert/race handling. Sheet score math is the source
-    of truth; mismatches against ruleset-recomputed values surface as log
-    warnings (see `Rinshan.Records.Sheets.PerPlayer`).
+  * Games are inserted through `Rinshan.Records.record_game/3` with
+    `skip_ratings: true`, inheriting its validations and player
+    upsert/race handling. One bounded OpenSkill replay is scheduled per
+    touched division at the end of the run (see
+    `Rinshan.Records.Ratings.enqueue_replays/2`). Sheet score math is the
+    source of truth; mismatches against ruleset-recomputed values surface
+    as log warnings (see `Rinshan.Records.Sheets.PerPlayer`).
   """
 
   import Ecto.Query, warn: false
@@ -28,6 +31,7 @@ defmodule Rinshan.Records.Sheets.Import do
   alias Rinshan.Repo
   alias Rinshan.Records
   alias Rinshan.Records.{Game, Leaderboard, Player}
+  alias Rinshan.Records.Ratings
   alias Rinshan.Records.Sheets
   alias Rinshan.Records.Sheets.Format
   alias Rinshan.Records.Sheets.PerGame
@@ -63,7 +67,11 @@ defmodule Rinshan.Records.Sheets.Import do
 
   * `dry_run: true` - report what would change without touching the database.
   """
-  @spec sync_all(Keyword.t()) :: %{players: map(), leaderboards: [{String.t(), map()}]}
+  @spec sync_all(Keyword.t()) :: %{
+          players: map(),
+          leaderboards: [{String.t(), map()}],
+          replays: [Ratings.division()]
+        }
   def sync_all(opts \\ []) do
     leaderboards =
       Records.list_leaderboards()
@@ -90,7 +98,19 @@ defmodule Rinshan.Records.Sheets.Import do
         {leaderboard.name, put_games(leaderboard, games_for(leaderboard), opts)}
       end)
 
-    %{players: players, leaderboards: summaries}
+    replays = summaries |> collect_bounds() |> Ratings.enqueue_replays(opts)
+
+    %{players: players, leaderboards: summaries, replays: replays}
+  end
+
+  # earliest inserted played_at per division across all boards of a run
+  defp collect_bounds(summaries) do
+    for {_name, %{replay_bounds: bounds}} <- summaries, reduce: %{} do
+      acc ->
+        Map.merge(acc, bounds, fn _division, existing, newer ->
+          if DateTime.compare(newer, existing) == :lt, do: newer, else: existing
+        end)
+    end
   end
 
   @doc """
@@ -104,7 +124,9 @@ defmodule Rinshan.Records.Sheets.Import do
   """
   @spec sync_leaderboard(Leaderboard.t(), Keyword.t()) :: {:ok, map()} | {:error, term()}
   def sync_leaderboard(%Leaderboard{} = leaderboard, opts \\ []) do
-    do_sync_leaderboard(leaderboard, opts)
+    with {:ok, summary} <- do_sync_leaderboard(leaderboard, opts) do
+      {:ok, Map.put(summary, :replays, Ratings.enqueue_replays(summary.replay_bounds, opts))}
+    end
   rescue
     error ->
       Logger.warning("[Sheets.Import] #{leaderboard.name}: sync raised: #{inspect(error)}")
@@ -291,12 +313,19 @@ defmodule Rinshan.Records.Sheets.Import do
   already recorded for that leaderboard **or** already inserted earlier in
   this same batch (guards against duplicated `Games` tab rows).
   Options: `dry_run`.
+
+  Games are inserted with `skip_ratings: true`: boards are processed
+  one at a time, so inserts are not globally chronological and per-game
+  inline rating would be wasted work. Callers feed the returned
+  `:replay_bounds` (earliest inserted `played_at` per division) into
+  `Rinshan.Records.Ratings.enqueue_replays/2` once the whole run ends.
   """
   @spec put_games(Leaderboard.t(), [Format.game_params()], Keyword.t()) ::
           %{
             games_inserted: non_neg_integer(),
             games_skipped: non_neg_integer(),
-            games_failed: non_neg_integer()
+            games_failed: non_neg_integer(),
+            replay_bounds: %{Rinshan.Records.Ratings.division() => DateTime.t()}
           }
   def put_games(%Leaderboard{} = leaderboard, game_attrs_list, opts \\ []) do
     dry_run = Keyword.get(opts, :dry_run, false)
@@ -305,7 +334,7 @@ defmodule Rinshan.Records.Sheets.Import do
     {counts, _seen} =
       Enum.reduce(
         game_attrs_list,
-        {%{games_inserted: 0, games_skipped: 0, games_failed: 0}, seen},
+        {%{games_inserted: 0, games_skipped: 0, games_failed: 0, replay_bounds: %{}}, seen},
         fn attrs, {counts, seen} ->
           played_at = attrs["played_at"]
 
@@ -314,13 +343,18 @@ defmodule Rinshan.Records.Sheets.Import do
               {%{counts | games_skipped: counts.games_skipped + 1}, seen}
 
             dry_run ->
-              {%{counts | games_inserted: counts.games_inserted + 1}, MapSet.put(seen, played_at)}
+              counts = bump(counts, :games_inserted)
+              {counts, MapSet.put(seen, played_at)}
 
             true ->
-              case Records.record_game(leaderboard, attrs) do
-                {:ok, _game} ->
-                  {%{counts | games_inserted: counts.games_inserted + 1},
-                   MapSet.put(seen, played_at)}
+              case Records.record_game(leaderboard, attrs, skip_ratings: true) do
+                {:ok, game} ->
+                  counts =
+                    counts
+                    |> bump(:games_inserted)
+                    |> track_replay_bound(game, played_at)
+
+                  {counts, MapSet.put(seen, played_at)}
 
                 {:error, changeset} ->
                   log_game_failure(leaderboard, attrs, changeset)
@@ -331,6 +365,17 @@ defmodule Rinshan.Records.Sheets.Import do
       )
 
     counts
+  end
+
+  defp bump(counts, key), do: %{counts | key => Map.get(counts, key) + 1}
+
+  defp track_replay_bound(counts, %Game{player_count: division}, played_at) do
+    bounds =
+      Map.update(counts.replay_bounds, division, played_at, fn existing ->
+        if DateTime.compare(played_at, existing) == :lt, do: played_at, else: existing
+      end)
+
+    %{counts | replay_bounds: bounds}
   end
 
   defp log_game_failure(leaderboard, attrs, changeset) do

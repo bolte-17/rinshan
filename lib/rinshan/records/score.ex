@@ -9,6 +9,8 @@ defmodule Rinshan.Records.Score do
     field :rank, :integer
     field :uma, :integer
     field :plus_minus_tenths, :integer, source: :plus_minus_x10
+    field :skill_mu, :float
+    field :skill_sigma, :float
 
     belongs_to :player, Rinshan.Records.Player
     belongs_to :game, Rinshan.Records.Game

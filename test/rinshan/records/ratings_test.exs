@@ -1,0 +1,386 @@
+defmodule Rinshan.Records.RatingsTest do
+  use Rinshan.DataCase
+  use Oban.Testing, repo: Rinshan.Repo
+
+  import ExUnit.CaptureLog
+
+  alias Rinshan.Repo
+  alias Rinshan.Records
+  alias Rinshan.Records.{Player, Ratings, Score}
+  alias Rinshan.Records.Ratings.ReplayWorker
+  alias Rinshan.RecordsFixtures
+
+  # Dummy handles only (project policy: never real players in fixtures)
+  @players ~w(alpha beta gamma delta epsilon zeta eta theta)
+  @seats [:east, :south, :west, :north]
+
+  defp score(tag, rank, seat, points) do
+    %{
+      seat: seat,
+      points: points,
+      penalty: 0,
+      rank: rank,
+      uma: 0,
+      plus_minus_tenths: 0,
+      player: %{discord_id: tag}
+    }
+  end
+
+  # field of tags placed 1..n, seats in wind order
+  defp field(tags) do
+    tags
+    |> Enum.zip(@seats)
+    |> Enum.with_index(1)
+    |> Enum.map(fn {{tag, seat}, rank} -> score(tag, rank, seat, 40_000 - rank * 5_000) end)
+  end
+
+  defp record(leaderboard, played_at, tags, opts \\ []) do
+    {:ok, game} =
+      Records.record_game(
+        leaderboard,
+        %{
+          played_at: played_at,
+          rounds: 2,
+          scores: field(tags)
+        },
+        opts
+      )
+
+    game
+  end
+
+  defp yonma(played_at, tags, opts \\ []) do
+    record(RecordsFixtures.leaderboard_fixture(), played_at, tags, opts)
+  end
+
+  defp sanma(played_at, tags, opts \\ []) do
+    {:ok, game} =
+      Records.record_game(
+        RecordsFixtures.leaderboard_fixture(),
+        %{
+          played_at: played_at,
+          rounds: 2,
+          scores: field(Enum.take(tags, 3))
+        },
+        opts
+      )
+
+    game
+  end
+
+  defp player(tag), do: Repo.get_by!(Player, discord_id: tag)
+
+  defp score_row(%Score{id: id}), do: Repo.get!(Score, id)
+
+  # independent fold oracle: rates purely from loaded structs in chain order
+  defp fold_oracle(games) do
+    Enum.reduce(games, {%{}, []}, fn game, {ratings, acc} ->
+      entries = Ratings.rate_game(ratings, game.scores)
+
+      {Map.merge(ratings, Map.new(entries, fn {s, r} -> {s.player_id, r} end)), [entries | acc]}
+    end)
+    |> elem(1)
+    |> Enum.reverse()
+  end
+
+  defp assert_scores_match(entries) do
+    for {score, {mu, sigma}} <- entries do
+      stored = score_row(score)
+      assert {stored.skill_mu, stored.skill_sigma} == {mu, sigma}
+    end
+  end
+
+  describe "finish_order/1" do
+    test "orders by rank, breaking equal ranks headbump-style then by id" do
+      scores = [
+        %Score{id: 4, rank: 2, seat: :west, player_id: 1, points: 0},
+        %Score{id: 1, rank: 1, seat: :north, player_id: 2, points: 0},
+        %Score{id: 2, rank: 2, seat: :east, player_id: 3, points: 0},
+        %Score{id: 3, rank: 3, seat: :south, player_id: 4, points: 0}
+      ]
+
+      assert [%Score{id: 1}, %Score{id: 2}, %Score{id: 4}, %Score{id: 3}] =
+               Ratings.finish_order(scores)
+    end
+
+    test "falls back to points descending when any rank is missing" do
+      scores = [
+        %Score{id: 1, rank: 1, seat: :east, player_id: 1, points: 20_000},
+        %Score{id: 2, rank: nil, seat: :west, player_id: 2, points: 40_000}
+      ]
+
+      assert [%Score{id: 2}, %Score{id: 1}] = Ratings.finish_order(scores)
+    end
+
+    test "unseated scores sort after every known wind" do
+      scores = [
+        %Score{id: 1, rank: 3, seat: nil, player_id: 1, points: 0},
+        %Score{id: 2, rank: 3, seat: :north, player_id: 2, points: 0}
+      ]
+
+      assert [%Score{id: 2}, %Score{id: 1}] = Ratings.finish_order(scores)
+    end
+  end
+
+  describe "rate_game/2" do
+    test "an all-default field rewards placing higher and punishes lower" do
+      game = yonma(~U[2026-04-01 19:00:00Z], Enum.take(@players, 4))
+      entries = Ratings.rate_game(%{}, game.scores)
+
+      {default_mu, default_sigma} = Ratings.default_rating()
+      mus = Enum.map(entries, fn {_score, {mu, _sigma}} -> mu end)
+      sigmas = Enum.map(entries, fn {_score, {_mu, sigma}} -> sigma end)
+
+      assert mus == Enum.sort(mus, :desc)
+      assert hd(mus) > default_mu
+      assert List.last(mus) < default_mu
+      assert Enum.all?(sigmas, &(&1 < default_sigma))
+    end
+
+    test "uses supplied priors instead of defaults" do
+      game = yonma(~U[2026-04-01 19:00:00Z], Enum.take(@players, 4))
+      [{winner, {winner_mu, _}} | _] = Ratings.rate_game(%{}, game.scores)
+
+      # a strong prior placing 1st against the same field gains less
+      [{^winner, {boosted_mu, _}} | _] =
+        Ratings.rate_game(%{winner.player_id => {60.0, 10.0}}, game.scores)
+
+      assert boosted_mu - 60.0 < winner_mu - elem(Ratings.default_rating(), 0)
+    end
+  end
+
+  describe "record_game inline rating" do
+    test "rates the newest game within the insert, scheduling nothing" do
+      game = yonma(~U[2026-04-01 19:00:00Z], Enum.take(@players, 4))
+
+      assert Enum.all?(game.scores, fn s -> is_float(s.skill_mu) and is_float(s.skill_sigma) end)
+      assert_scores_match(fold_oracle([game]) |> hd())
+      assert all_enqueued(worker: ReplayWorker) == []
+    end
+
+    test "skip_ratings leaves scores unrated" do
+      game = yonma(~U[2026-04-01 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
+
+      assert Enum.all?(game.scores, &is_nil(&1.skill_mu))
+      assert all_enqueued(worker: ReplayWorker) == []
+    end
+
+    test "a backfilled game keeps its own row correct and enqueues a cascade" do
+      lb = RecordsFixtures.leaderboard_fixture()
+
+      later = record(lb, ~U[2026-04-15 19:00:00Z], Enum.take(@players, 4))
+      later_alpha_before = later.scores |> Ratings.finish_order() |> hd() |> then(& &1.skill_mu)
+
+      earlier = record(lb, ~U[2026-04-01 19:00:00Z], Enum.take(@players, 4))
+
+      # the earlier game's own scores are rated from its (empty) history
+      assert Enum.all?(earlier.scores, &is_float(&1.skill_mu))
+
+      assert [job] = all_enqueued(worker: ReplayWorker)
+      assert job.args == %{"division" => 4, "from" => "2026-04-01T19:00:00Z"}
+      assert job.worker == "Rinshan.Records.Ratings.ReplayWorker"
+
+      # cascade not yet applied: later game still holds its pre-backfill value
+      assert later_alpha_before != nil
+
+      assert score_row(later.scores |> Ratings.finish_order() |> hd()).skill_mu ==
+               later_alpha_before
+
+      assert perform_job(ReplayWorker, job.args) == :ok
+      [later_entries] = fold_oracle([earlier, later]) |> Enum.drop(1)
+      assert_scores_match(later_entries)
+
+      assert score_row(later.scores |> Ratings.finish_order() |> hd()).skill_mu !=
+               later_alpha_before
+    end
+
+    test "a backfill disjoint from later games needs no cascade" do
+      lb = RecordsFixtures.leaderboard_fixture()
+
+      record(lb, ~U[2026-04-15 19:00:00Z], ~w(alpha beta gamma delta))
+      # earlier, but none of its players appear in the later game
+      record(lb, ~U[2026-04-01 19:00:00Z], ~w(epsilon zeta eta theta))
+
+      assert all_enqueued(worker: ReplayWorker) == []
+    end
+  end
+
+  describe "replay/2" do
+    test "is idempotent: a second full replay writes nothing" do
+      yonma(~U[2026-04-01 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
+      yonma(~U[2026-04-08 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
+
+      assert Ratings.replay(4) == %{division: 4, games: 2, updated: 8, mode: :full}
+      assert Ratings.replay(4) == %{division: 4, games: 2, updated: 0, mode: :full}
+    end
+
+    test "bounded replay touches only games at/after the boundary" do
+      old = yonma(~U[2026-04-01 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
+      Ratings.replay(4)
+      old = Repo.preload(old, :scores, force: true)
+      old_snapshot = Enum.map(old.scores, &{&1.id, &1.skill_mu, &1.skill_sigma})
+
+      fresh = yonma(~U[2026-04-08 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
+
+      assert Ratings.replay(4, from: ~U[2026-04-08 19:00:00Z]) ==
+               %{division: 4, games: 1, updated: 4, mode: :incremental}
+
+      # untouched history
+      for {id, mu, sigma} <- old_snapshot,
+          do:
+            assert(
+              score_row(%Score{id: id}).skill_mu == mu and
+                score_row(%Score{id: id}).skill_sigma == sigma
+            )
+
+      # new game matches the full-history oracle (seeded priors == stored chain)
+      assert_scores_match(fold_oracle([old, fresh]) |> List.last())
+    end
+
+    test "a boundary with unrated history silently degrades to full replay" do
+      yonma(~U[2026-04-01 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
+      yonma(~U[2026-04-08 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
+
+      summary = Ratings.replay(4, from: ~U[2026-04-08 19:00:00Z])
+
+      # full mode: older games are in the walk, not just the boundary one
+      assert summary.mode == :full
+      assert summary.games == 2
+      assert summary.updated == 8
+    end
+
+    test "sanma and yonma chains are independent" do
+      lb = RecordsFixtures.leaderboard_fixture()
+      yonma_game = record(lb, ~U[2026-04-01 19:00:00Z], Enum.take(@players, 4))
+      sanma_game = sanma(~U[2026-04-08 19:00:00Z], Enum.take(@players, 4))
+
+      assert sanma_game.player_count == 3
+      assert length(sanma_game.scores) == 3
+
+      # the sanma game was rated purely from defaults - no yonma priors leak in
+      assert_scores_match(fold_oracle([sanma_game]) |> hd())
+
+      alpha_id = player("alpha").id
+      assert Ratings.current_rating(alpha_id, 3) != Ratings.current_rating(alpha_id, 4)
+
+      # and a full sanma replay cannot disturb yonma rows
+      yonma_alpha = Enum.find(yonma_game.scores, &(&1.player_id == alpha_id))
+      yonma_snapshot = {score_row(yonma_alpha).skill_mu, score_row(yonma_alpha).skill_sigma}
+
+      Ratings.replay(3)
+
+      assert {score_row(yonma_alpha).skill_mu, score_row(yonma_alpha).skill_sigma} ==
+               yonma_snapshot
+    end
+
+    test "chains persist across yearly leaderboards" do
+      t1 = ~U[2026-04-01 19:00:00Z]
+      t2 = ~U[2027-04-01 19:00:00Z]
+
+      first =
+        record(
+          RecordsFixtures.leaderboard_fixture(%{name: "Club 2026"}),
+          t1,
+          Enum.take(@players, 4)
+        )
+
+      second =
+        record(
+          RecordsFixtures.leaderboard_fixture(%{name: "Club 2027", ruleset: :qcr_2027}),
+          t2,
+          Enum.take(@players, 4)
+        )
+
+      assert first.leaderboard_id != second.leaderboard_id
+      expected = fold_oracle([first, second]) |> List.last()
+      assert_scores_match(expected)
+    end
+  end
+
+  describe "read helpers" do
+    test "current_rating defaults for untracked players" do
+      assert Ratings.current_rating(999_999, 4) == Ratings.default_rating()
+    end
+
+    test "rating_history threads before/after across games" do
+      lb = RecordsFixtures.leaderboard_fixture()
+
+      record(lb, ~U[2026-04-01 19:00:00Z], @players |> Enum.take(4))
+      record(lb, ~U[2026-04-08 19:00:00Z], @players |> Enum.take(4) |> Enum.reverse())
+
+      alpha = player("alpha")
+      history = Ratings.rating_history(alpha.id, 4)
+
+      assert [first, second] = history
+      assert first.before == Ratings.default_rating()
+      assert second.before == first.after
+      assert second.after == Ratings.current_rating(alpha.id, 4)
+    end
+
+    test "rating_history omits unrated rows" do
+      lb = RecordsFixtures.leaderboard_fixture()
+      record(lb, ~U[2026-04-01 19:00:00Z], Enum.take(@players, 4))
+      record(lb, ~U[2026-04-08 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
+
+      assert [%{game_id: id1}] = Ratings.rating_history(player("alpha").id, 4)
+
+      assert id1 ==
+               Repo.one(
+                 from(g in Rinshan.Records.Game, select: g.id, order_by: g.played_at, limit: 1)
+               )
+    end
+  end
+
+  describe "ReplayWorker" do
+    test "schedule/2 coalesces identical pending jobs" do
+      from = ~U[2026-04-01 19:00:00Z]
+
+      assert {:ok, %Oban.Job{}} = ReplayWorker.schedule(4, from)
+      assert {:ok, _} = ReplayWorker.schedule(4, from)
+      assert length(all_enqueued(worker: ReplayWorker)) == 1
+    end
+
+    test "schedule/2 rejects unknown divisions" do
+      assert {:error, {:invalid_division, 5}} = ReplayWorker.schedule(5)
+    end
+
+    test "perform discards malformed args instead of retrying forever" do
+      log =
+        capture_log(fn ->
+          assert perform_job(ReplayWorker, %{"division" => 5}) == :ok
+        end)
+
+      assert log =~ "discarding malformed replay job"
+    end
+
+    test "perform without a boundary runs a full replay" do
+      game = yonma(~U[2026-04-01 19:00:00Z], Enum.take(@players, 4), skip_ratings: true)
+
+      assert perform_job(ReplayWorker, %{"division" => 4}) == :ok
+
+      assert Enum.all?(Repo.preload(game, :scores, force: true).scores, fn s ->
+               is_float(s.skill_mu) and is_float(s.skill_sigma)
+             end)
+    end
+  end
+
+  describe "enqueue_replays/2" do
+    test "schedules one job per division with its bound" do
+      bounds = %{3 => ~U[2026-04-01 19:00:00Z], 4 => ~U[2026-04-05 19:00:00Z]}
+
+      assert Ratings.enqueue_replays(bounds) == [3, 4]
+
+      enqueued =
+        all_enqueued(worker: ReplayWorker)
+        |> Enum.map(&{&1.args["division"], &1.args["from"]})
+        |> Enum.sort()
+
+      assert enqueued == [{3, "2026-04-01T19:00:00Z"}, {4, "2026-04-05T19:00:00Z"}]
+    end
+
+    test "dry runs schedule nothing" do
+      assert Ratings.enqueue_replays(%{4 => ~U[2026-04-01 19:00:00Z]}, dry_run: true) == []
+      assert all_enqueued(worker: ReplayWorker) == []
+    end
+  end
+end

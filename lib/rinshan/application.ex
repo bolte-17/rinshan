@@ -12,6 +12,7 @@ defmodule Rinshan.Application do
       Rinshan.Repo,
       {DNSCluster, query: Application.get_env(:rinshan, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Rinshan.PubSub},
+      {Oban, Application.fetch_env!(:rinshan, Oban)},
       # Start a worker by calling: Rinshan.Worker.start_link(arg)
       # {Rinshan.Worker, arg},
       # Start to serve requests, typically the last entry

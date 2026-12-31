@@ -6,7 +6,7 @@ defmodule Rinshan.Records do
   import Ecto.Query, warn: false
   alias Rinshan.Repo
 
-  alias Rinshan.Records.{Game, Leaderboard}
+  alias Rinshan.Records.{Game, Leaderboard, Ratings}
 
   @doc """
   Returns the list of games.
@@ -286,10 +286,17 @@ defmodule Rinshan.Records do
   Score values (`points`, `penalty`, `rank`, `uma`, `plus_minus_tenths`) are
   persisted as given by the caller, and `plus_minus_tenths` is required.
 
+  OpenSkill ratings (`skill_mu`/`skill_sigma`) are derived, not caller data:
+  the game is rated inside this transaction via
+  `Rinshan.Records.Ratings.rate_and_stamp_new_game/1`, and a replay job is
+  scheduled when it lands before later games. Pass `skip_ratings: true`
+  for bulk imports that will trigger their own bounded replay instead
+  (see `Rinshan.Records.Sheets.Import`).
+
   Returns `{:ok, %Game{}}` with `scores` (and their `player`) preloaded, or
   `{:error, %Ecto.Changeset{}}`.
   """
-  def record_game(%Leaderboard{} = leaderboard, attrs) when is_map(attrs) do
+  def record_game(%Leaderboard{} = leaderboard, attrs, opts \\ []) when is_map(attrs) do
     attrs = stringify_keys(attrs)
     scores_params = Map.get(attrs, "scores")
 
@@ -300,7 +307,7 @@ defmodule Rinshan.Records do
         |> Map.put("player_count", Map.get(attrs, "player_count") || length(scores_params))
         |> Map.put_new("leftover_points", 0)
 
-      run_record_game(leaderboard, game_attrs, scores_params, @record_game_player_retries)
+      run_record_game(leaderboard, game_attrs, scores_params, @record_game_player_retries, opts)
     else
       changeset =
         leaderboard
@@ -314,12 +321,12 @@ defmodule Rinshan.Records do
 
   # A failed unique-constraint insert aborts the current Postgres transaction,
   # so refetching existing players requires a fresh transaction after rollback.
-  defp run_record_game(leaderboard, game_attrs, scores_params, retries_left) do
-    case do_record_game(leaderboard, game_attrs, scores_params) do
+  defp run_record_game(leaderboard, game_attrs, scores_params, retries_left, opts) do
+    case do_record_game(leaderboard, game_attrs, scores_params, opts) do
       {:error, %Ecto.Changeset{data: %Player{}} = changeset} ->
         if retries_left > 0 and unique_player_conflict?(changeset) and
              conflicting_player_exists?(changeset) do
-          run_record_game(leaderboard, game_attrs, scores_params, retries_left - 1)
+          run_record_game(leaderboard, game_attrs, scores_params, retries_left - 1, opts)
         else
           {:error, changeset}
         end
@@ -329,7 +336,9 @@ defmodule Rinshan.Records do
     end
   end
 
-  defp do_record_game(leaderboard, game_attrs, scores_params) do
+  defp do_record_game(leaderboard, game_attrs, scores_params, opts) do
+    rate? = not Keyword.get(opts, :skip_ratings, false)
+
     Repo.transaction(fn ->
       with {:ok, score_attrs} <- build_score_attrs(scores_params),
            {:ok, game} <-
@@ -337,7 +346,8 @@ defmodule Rinshan.Records do
              |> Ecto.build_assoc(:games)
              |> Game.changeset(Map.put(game_attrs, "scores", score_attrs))
              |> Repo.insert() do
-        Repo.preload(game, scores: [:player])
+        game = Repo.preload(game, scores: [:player])
+        if rate?, do: Ratings.rate_and_stamp_new_game(game), else: game
       else
         {:error, %Ecto.Changeset{} = changeset} -> Repo.rollback(changeset)
       end

@@ -7,6 +7,12 @@
 # General application configuration
 import Config
 
+# Oban: persistent jobs for OpenSkill rating replays (see Rinshan.Records.Ratings)
+config :rinshan, Oban,
+  repo: Rinshan.Repo,
+  queues: [ratings: 1],
+  pruner: [max_age: {7, :day}]
+
 config :rinshan,
   ecto_repos: [Rinshan.Repo],
   generators: [timestamp_type: :utc_datetime],

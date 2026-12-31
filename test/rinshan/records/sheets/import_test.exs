@@ -1,5 +1,6 @@
 defmodule Rinshan.Records.Sheets.ImportTest do
   use Rinshan.DataCase, async: true
+  use Oban.Testing, repo: Rinshan.Repo
 
   import ExUnit.CaptureLog
 
@@ -177,7 +178,12 @@ defmodule Rinshan.Records.Sheets.ImportTest do
       assert summary.players == %{players_created: 0, players_updated: 0}
 
       assert Enum.all?(summary.leaderboards, fn {_name, counts} ->
-               counts == %{games_inserted: 0, games_skipped: 0, games_failed: 0}
+               counts == %{
+                 games_inserted: 0,
+                 games_skipped: 0,
+                 games_failed: 0,
+                 replay_bounds: %{}
+               }
              end)
     end
   end
@@ -262,6 +268,88 @@ defmodule Rinshan.Records.Sheets.ImportTest do
 
       assert log =~ "plus_minus_tenths"
       assert Records.list_games() == []
+    end
+
+    defp yonma_attrs(second, discord_id) do
+      attrs = game_attrs(second, discord_id)
+
+      Map.merge(attrs, %{
+        "player_count" => 4,
+        "scores" =>
+          attrs["scores"] ++
+            [
+              %{
+                "seat" => "north",
+                "points" => 18_000,
+                "rank" => 4,
+                "uma" => 0,
+                "penalty" => 0,
+                "plus_minus_tenths" => 0,
+                "player" => %{"discord_id" => "p4"}
+              }
+            ]
+      })
+    end
+
+    test "skips inline rating and tracks the earliest inserted game per division",
+         %{leaderboard: leaderboard} do
+      early = game_attrs(3, "alice")
+      late = yonma_attrs(7, "bob")
+
+      assert %{games_inserted: 2, replay_bounds: bounds} =
+               Import.put_games(leaderboard, [late, early])
+
+      assert bounds == %{
+               3 => ~U[2026-03-01 20:03:00Z],
+               4 => ~U[2026-03-01 20:07:00Z]
+             }
+
+      assert Enum.all?(Records.list_games(), fn game ->
+               Enum.all?(game.scores, &is_nil(&1.skill_mu))
+             end)
+
+      # scheduling is the sync caller's job, not put_games'
+      assert all_enqueued() == []
+    end
+
+    test "skipped games contribute no replay bounds", %{leaderboard: leaderboard} do
+      assert %{replay_bounds: %{3 => _}} = Import.put_games(leaderboard, [game_attrs(1, "alice")])
+
+      assert %{games_inserted: 0, replay_bounds: bounds} =
+               Import.put_games(leaderboard, [game_attrs(1, "alice")])
+
+      assert bounds == %{}
+    end
+  end
+
+  describe "rating replays after import" do
+    alias Rinshan.Records.{Ratings, Score}
+    alias Rinshan.Records.Ratings.ReplayWorker
+
+    test "enqueue_replays turns run bounds into one job per touched division" do
+      bounds = %{3 => ~U[2026-03-01 20:03:00Z], 4 => ~U[2026-03-01 20:07:00Z]}
+
+      assert Ratings.enqueue_replays(bounds) == [3, 4]
+      assert Ratings.enqueue_replays(bounds, dry_run: true) == []
+
+      assert 2 = length(all_enqueued(worker: ReplayWorker))
+    end
+
+    test "the queued replay rates the skipped-import games end to end" do
+      leaderboard = RecordsFixtures.leaderboard_fixture(%{name: "Club 2026"})
+      Import.put_games(leaderboard, [game_attrs(3, "alice"), game_attrs(7, "alice")])
+
+      assert %{games: 2, updated: 6, mode: :full} = Ratings.replay(3)
+
+      rated =
+        from(s in Score,
+          join: g in assoc(s, :game),
+          where: g.leaderboard_id == ^leaderboard.id,
+          select: s.skill_mu
+        )
+        |> Repo.all()
+
+      assert Enum.count(rated, &is_float/1) == 6
     end
   end
 end

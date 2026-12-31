@@ -77,7 +77,8 @@ defmodule Rinshan.MixProject do
       {:recase, "~> 0.9.1"},
       {:elixir_google_spreadsheets, "~> 1.0.0"},
       {:tz, "~> 0.28"},
-      {:openskill, "~> 1.0"}
+      {:openskill, "~> 1.0"},
+      {:oban, "~> 2.24"}
     ]
   end
 
