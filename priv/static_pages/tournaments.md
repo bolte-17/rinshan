@@ -8,12 +8,13 @@ navlink: 2
 
 # Current/Upcoming Tournaments
 
-Tournaments in 2027 TBA!
+- [Cincinnati Open 2027](/Cincinnati-Open-2027) (5/29-5/30, 2027)
+- Mystery Tournament (9/4-9/5, 2027)
 
 # Past Tournaments
 
 - [QCR WRL Minor 2026](/QCR-WRL-Minor-2026)
-- [QCR Local Tournament 2025](/past-tournaments/QCR-Local-Tournament-2025)
+- [QCR Local Tournament 2025](/QCR-Local-Tournament-2025)
 
 # Pre-QCR Tournaments
 

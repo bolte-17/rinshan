@@ -32,6 +32,8 @@ defmodule RinshanWeb.DefaultRenderers do
       |> Phoenix.HTML.Safe.to_iodata()
     end
 
+    defp path(:wrc_2025), do: "/ruleset-wrc-2025"
+    defp path(:qcr_2027), do: "/ruleset"
     defp path(:qcr_2026), do: "/ruleset-2026"
     defp path(:qcr_2025), do: "/ruleset-2025"
   end

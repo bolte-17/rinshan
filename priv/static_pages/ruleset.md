@@ -123,3 +123,6 @@ This section omits any rule already mentioned above.
 ## Legacy Rulesets
 - [QCR Leaderboard Ruleset 2026](/ruleset-2026)
 - [QCR Leaderboard Ruleset 2025](/ruleset-2025)
+
+## Other Rulesets
+- [WRC 2025](/ruleset-wrc-2025)
