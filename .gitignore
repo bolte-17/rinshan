@@ -38,3 +38,4 @@ npm-debug.log
 .env
 config/google_api_keys
 opencode.jsonc
+config/secrets.prod.env

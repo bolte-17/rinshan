@@ -45,6 +45,10 @@ if config_env() == :dev do
 end
 
 if config_env() == :prod do
+  if gss_json = System.get_env("GOOGLE_SERVICE_ACCOUNT_JSON") do
+    config :elixir_google_spreadsheets, json: gss_json
+  end
+
   database_url =
     System.get_env("DATABASE_URL") ||
       raise """
