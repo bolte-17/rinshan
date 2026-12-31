@@ -1,0 +1,250 @@
+defmodule Rinshan.Records.Sheets.ImportTest do
+  use Rinshan.DataCase, async: true
+
+  import ExUnit.CaptureLog
+
+  alias Rinshan.Records
+  alias Rinshan.Records.Game
+  alias Rinshan.Records.Player
+  alias Rinshan.Records.Sheets.Import
+  alias Rinshan.Records.Sheets.PerPlayer
+  alias Rinshan.RecordsFixtures
+
+  defp registry_entry(discord_id, opts \\ []) do
+    %{
+      discord_id: discord_id,
+      name: Keyword.get(opts, :name),
+      paid_membership: Keyword.get(opts, :paid, false)
+    }
+  end
+
+  describe "format dispatch" do
+    test "the PerPlayer format is registered for the 2026+ generations" do
+      assert Import.formats() == %{2026 => PerPlayer, 2027 => PerPlayer}
+      assert Import.supported?(%Rinshan.Records.Leaderboard{year: 2027})
+      refute Import.supported?(%Rinshan.Records.Leaderboard{year: 2025})
+    end
+
+    test "format_for/1 raises for unregistered years" do
+      leaderboard = %Rinshan.Records.Leaderboard{name: "Club 2025", year: 2025}
+      assert_raise ArgumentError, fn -> Import.format_for(leaderboard) end
+    end
+  end
+
+  describe "merge_registry/1" do
+    test "later year registries win" do
+      merged =
+        Import.merge_registry([
+          {{2026, 1}, registry_entry("alice", name: "Alice 2026")},
+          {{2027, 2}, registry_entry("alice", name: "Alice 2027")}
+        ])
+
+      assert [%{discord_id: "alice", name: "Alice 2027", year: 2027}] = merged
+    end
+
+    test "empty later names do not wipe earlier values" do
+      merged =
+        Import.merge_registry([
+          {{2026, 1}, registry_entry("alice", name: "Alice 2026")},
+          {{2027, 2}, registry_entry("alice")}
+        ])
+
+      assert [%{name: "Alice 2026"}] = merged
+    end
+
+    test "membership dates take the latest paid year and survive unpaid later years" do
+      merged =
+        Import.merge_registry([
+          {{2026, 1}, registry_entry("alice", name: "Alice", paid: true)},
+          {{2027, 2}, registry_entry("alice", name: "Alice", paid: false)}
+        ])
+
+      assert [%{paid_through: ~D[2026-12-31]}] = merged
+    end
+  end
+
+  describe "put_players/2" do
+    test "creates new players, falling back to the handle for a name" do
+      rows = Import.merge_registry([{{2026, 1}, registry_entry("alice")}])
+
+      assert %{players_created: 1, players_updated: 0} = Import.put_players(rows)
+
+      assert %Player{name: "alice", discord_id: "alice", paid_through: nil} =
+               Repo.get_by!(Player, discord_id: "alice")
+    end
+
+    test "never renames players already in the database" do
+      RecordsFixtures.player_fixture(%{discord_id: "alice", name: "Real Name"})
+      rows = Import.merge_registry([{{2026, 1}, registry_entry("alice", name: "Sheet Name")}])
+
+      assert %{players_created: 0, players_updated: 0} = Import.put_players(rows)
+      assert Repo.get_by!(Player, discord_id: "alice").name == "Real Name"
+    end
+
+    test "fills in a missing paid_through without overwriting an existing one" do
+      RecordsFixtures.player_fixture(%{
+        discord_id: "alice",
+        discord_uid: nil,
+        paid_through: nil
+      })
+
+      RecordsFixtures.player_fixture(%{
+        discord_id: "bob",
+        discord_uid: nil,
+        paid_through: ~D[2025-06-01]
+      })
+
+      rows =
+        Import.merge_registry([
+          {{2026, 1}, registry_entry("alice", name: "Alice", paid: true)},
+          {{2026, 1}, registry_entry("bob", name: "Bob", paid: true)}
+        ])
+
+      assert %{players_created: 0, players_updated: 1} = Import.put_players(rows)
+      assert Repo.get_by!(Player, discord_id: "alice").paid_through == ~D[2026-12-31]
+      assert Repo.get_by!(Player, discord_id: "bob").paid_through == ~D[2025-06-01]
+    end
+
+    test "dry run writes nothing" do
+      rows = Import.merge_registry([{{2026, 1}, registry_entry("alice")}])
+
+      assert %{players_created: 1} = Import.put_players(rows, dry_run: true)
+      assert Repo.all(Player) == []
+    end
+  end
+
+  describe "sync_leaderboard/2 error contract" do
+    test "unsupported years return an error tuple" do
+      leaderboard =
+        RecordsFixtures.leaderboard_fixture(%{name: "Club 2025", year: 2025, ruleset: :qcr_2025})
+
+      assert {:error, {:unsupported_year, 2025}} = Import.sync_leaderboard(leaderboard)
+    end
+
+    test "unreadable sheets return an error tuple instead of raising" do
+      # in the test env GSS has no credentials, so every API read degrades to
+      # an error - the contract is a clean {:error, _} from tab probing
+      leaderboard =
+        RecordsFixtures.leaderboard_fixture(%{name: "Club 2026", year: 2026, sheets_id: "nope"})
+
+      assert {:error, _reason} = Import.sync_leaderboard(leaderboard)
+    end
+
+    test "a crashing sheet process cannot escape as an exit" do
+      # a non-binary sheets_id crashes the GSS GenServer during its metadata
+      # query; the caller must still receive an {:error, _} tuple
+      leaderboard = %Rinshan.Records.Leaderboard{
+        name: "Weird",
+        year: 2026,
+        ruleset: :qcr_2026,
+        type: :club,
+        sheets_id: %{not: "a string"}
+      }
+
+      assert {:error, _} = Import.sync_leaderboard(leaderboard)
+    end
+  end
+
+  describe "sync_all/1 resilience" do
+    test "unreachable sheets downgrade to zero counts instead of aborting the batch" do
+      RecordsFixtures.leaderboard_fixture(%{name: "Club 2026", year: 2026, sheets_id: "nope"})
+
+      RecordsFixtures.leaderboard_fixture(%{
+        name: "Friendly 2026",
+        year: 2026,
+        sheets_id: "nope2"
+      })
+
+      summary = Import.sync_all()
+
+      assert summary.players == %{players_created: 0, players_updated: 0}
+
+      assert Enum.all?(summary.leaderboards, fn {_name, counts} ->
+               counts == %{games_inserted: 0, games_skipped: 0, games_failed: 0}
+             end)
+    end
+  end
+
+  describe "put_games/3" do
+    defp game_attrs(second, discord_id) do
+      {:ok, played_at, _} = DateTime.from_iso8601("2026-03-01 20:0#{second}:00Z")
+
+      scores =
+        for {handle, seat, rank} <- [
+              {discord_id, "east", 1},
+              {"p2", "south", 2},
+              {"p3", "west", 3}
+            ] do
+          %{
+            "seat" => seat,
+            "points" => 35000,
+            "rank" => rank,
+            "uma" => 0,
+            "penalty" => 0,
+            "plus_minus_tenths" => 0,
+            "player" => %{"discord_id" => handle}
+          }
+        end
+
+      %{
+        "played_at" => played_at,
+        "rounds" => 1,
+        "player_count" => 3,
+        "leftover_points" => 0,
+        "scores" => scores
+      }
+    end
+
+    setup do
+      {:ok, leaderboard: RecordsFixtures.leaderboard_fixture(%{name: "Club 2026"})}
+    end
+
+    test "inserts games and upserts unseen players", %{leaderboard: leaderboard} do
+      assert %{games_inserted: 1, games_skipped: 0, games_failed: 0} =
+               Import.put_games(leaderboard, [game_attrs(1, "alice")])
+
+      assert [%Game{}] =
+               Records.list_games() |> Enum.filter(&(&1.leaderboard_id == leaderboard.id))
+
+      assert Repo.get_by!(Player, discord_id: "alice")
+    end
+
+    test "re-running skips already recorded played_at values", %{leaderboard: leaderboard} do
+      attrs = [game_attrs(1, "alice"), game_attrs(2, "bob")]
+
+      assert %{games_inserted: 2} = Import.put_games(leaderboard, attrs)
+      assert %{games_inserted: 0, games_skipped: 2} = Import.put_games(leaderboard, attrs)
+    end
+
+    test "duplicated Games rows in one batch are deduped, not double-inserted",
+         %{leaderboard: leaderboard} do
+      one = game_attrs(1, "alice")
+
+      assert %{games_inserted: 1, games_skipped: 1, games_failed: 0} =
+               Import.put_games(leaderboard, [one, one])
+
+      assert [%Game{}] = Enum.filter(Records.list_games(), &(&1.leaderboard_id == leaderboard.id))
+    end
+
+    test "games on other leaderboards with the same played_at are not deduped",
+         %{leaderboard: leaderboard} do
+      other = RecordsFixtures.leaderboard_fixture(%{name: "Friendly 2026"})
+      attrs = game_attrs(1, "alice")
+
+      assert %{games_inserted: 1} = Import.put_games(leaderboard, [attrs])
+      assert %{games_inserted: 1, games_skipped: 0} = Import.put_games(other, [attrs])
+    end
+
+    test "invalid games are counted as failures, not raised", %{leaderboard: leaderboard} do
+      broken = put_in(game_attrs(1, "alice"), ["scores", Access.at(0), "plus_minus_tenths"], nil)
+
+      log =
+        capture_log(fn ->
+          assert %{games_inserted: 0, games_failed: 1} = Import.put_games(leaderboard, [broken])
+        end)
+
+      assert log =~ "plus_minus_tenths"
+      assert Records.list_games() == []
+    end
+  end
+end

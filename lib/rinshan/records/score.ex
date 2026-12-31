@@ -3,7 +3,7 @@ defmodule Rinshan.Records.Score do
   import Ecto.Changeset
 
   schema "scores" do
-    field :seat, Ecto.Enum, values: [:east, :south, :west, :north]
+    field :seat, Ecto.Enum, values: Rinshan.Records.Seat.all()
     field :points, :integer
     field :penalty, :integer
     field :rank, :integer

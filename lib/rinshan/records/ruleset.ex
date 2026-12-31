@@ -52,7 +52,7 @@ defmodule Rinshan.Records.Ruleset do
     base_ruleset: nil,
     starting_score_3p: 35000,
     target_score_3p: 35000,
-    uma_3p: [15, 0, -15],
+    uma_3p: [16, 0, -16],
     starting_score_4p: 30000,
     target_score_4p: 30000,
     uma_4p: [15, 5, -5, -15],
