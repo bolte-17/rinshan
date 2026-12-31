@@ -5,8 +5,8 @@ defmodule Rinshan.Records.Sheets.PerPlayer do
   row per player-seat in the `Scores` tab, joined by the `Timestamp`
   string.
 
-  The counterpart for the 2024/2025 seasons is `Rinshan.Records.Sheets.PerGame`
-  (to be built), which reads the pivoted `Raw Scores` tab where one wide row
+  The counterpart for the 2024/2025 seasons is `Rinshan.Records.Sheets.PerGame`,
+  which reads the pivoted `Raw Scores` tab where one wide row
   covers an entire game.
 
   The `Scores` tab carries precomputed sheet math under an internal
@@ -23,16 +23,15 @@ defmodule Rinshan.Records.Sheets.PerPlayer do
 
   @behaviour Rinshan.Records.Sheets.Format
 
+  import Rinshan.Records.Sheets.ImportHelpers,
+    only: [trim: 1, to_integer: 1, game_type: 1, parse_timestamp: 1, registry_from_rows: 1]
+
   alias Rinshan.Records.{Leaderboard, Ruleset, Scoring, Seat, Sheets}
   require Logger
 
   @games_tab "Games"
   @scores_tab "Scores"
   @registry_tab "Registry"
-
-  @player_counts %{"yonma" => 4, "sanma" => 3}
-  @rounds %{"tonpuu" => 1, "hanchan" => 2}
-  @local_time_zone "America/New_York"
 
   @impl true
   def required_tabs, do: [@games_tab, @scores_tab, @registry_tab]
@@ -50,24 +49,6 @@ defmodule Rinshan.Records.Sheets.PerPlayer do
          {:ok, score_rows} <- Sheets.fetch_sheet(leaderboard.sheets_id, @scores_tab) do
       {:ok, games_from_rows(game_rows, score_rows, leaderboard)}
     end
-  end
-
-  @doc """
-  Normalizes raw `Registry` tab rows (see `Rinshan.Records.Sheets.fetch_sheet/2`)
-  into `registry_entry()` maps. Rows without a Discord handle are dropped.
-  """
-  @spec registry_from_rows([Sheets.row()]) :: [Rinshan.Records.Sheets.Format.registry_entry()]
-  def registry_from_rows(rows) do
-    rows
-    |> Enum.map(&Map.new(&1, fn {key, value} -> {key, trim(value)} end))
-    |> Enum.filter(& &1["discord_id"])
-    |> Enum.map(fn row ->
-      %{
-        discord_id: row["discord_id"],
-        name: row["name"],
-        paid_membership: row["paid_membership"] == "yes"
-      }
-    end)
   end
 
   @doc """
@@ -209,49 +190,6 @@ defmodule Rinshan.Records.Sheets.PerPlayer do
     end
   end
 
-  defp game_type(nil), do: {:error, :missing_game_type}
-
-  defp game_type(value) when is_binary(value) do
-    case String.split(value) do
-      [format, round] ->
-        case {@player_counts[String.downcase(format)], @rounds[String.downcase(round)]} do
-          {player_count, rounds}
-          when is_integer(player_count) and is_integer(rounds) ->
-            {:ok, {player_count, rounds}}
-
-          _ ->
-            {:error, {:unknown_game_type, value}}
-        end
-
-      _ ->
-        {:error, {:unknown_game_type, value}}
-    end
-  end
-
-  defp game_type(_value), do: {:error, :missing_game_type}
-
-  defp parse_timestamp(nil), do: {:error, :missing_timestamp}
-
-  defp parse_timestamp(%DateTime{} = datetime),
-    do: {:ok, DateTime.shift_zone!(datetime, "Etc/UTC")}
-
-  defp parse_timestamp(%NaiveDateTime{} = naive), do: {:ok, to_utc(naive)}
-
-  defp parse_timestamp(value) when is_binary(value) do
-    case NaiveDateTime.from_iso8601(value) do
-      {:ok, naive} -> {:ok, to_utc(naive)}
-      {:error, _} -> {:error, {:bad_timestamp, value}}
-    end
-  end
-
-  defp parse_timestamp(value), do: {:error, {:bad_timestamp, inspect(value)}}
-
-  defp to_utc(naive) do
-    naive
-    |> DateTime.from_naive!(@local_time_zone)
-    |> DateTime.shift_zone!("Etc/UTC")
-  end
-
   defp seat(value), do: Seat.from_label(value)
 
   defp parse_final_tenths(nil), do: nil
@@ -264,20 +202,4 @@ defmodule Rinshan.Records.Sheets.PerPlayer do
   end
 
   defp parse_final_tenths(_), do: nil
-
-  defp to_integer(nil), do: nil
-  defp to_integer(value) when is_integer(value), do: value
-
-  defp to_integer(value) when is_binary(value) do
-    case Integer.parse(trim(value)) do
-      {int, _} -> int
-      :error -> nil
-    end
-  end
-
-  defp to_integer(_), do: nil
-
-  defp trim(nil), do: nil
-  defp trim(value) when is_binary(value), do: String.trim(value)
-  defp trim(value), do: value
 end

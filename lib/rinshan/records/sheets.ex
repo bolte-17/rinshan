@@ -22,19 +22,50 @@ defmodule Rinshan.Records.Sheets do
   any fully blank rows.
 
   Returns `{:ok, rows}` or `{:error, reason}`. A missing or empty tab
-  yields `{:ok, []}`.
+  yields `{:ok, []}`. Duplicate headers receive positional suffixes
+  (see `column_keys/1`) instead of silently collapsing.
   """
   @spec fetch_sheet(String.t(), String.t()) :: {:ok, [row()]} | {:error, term()}
   def fetch_sheet(sheets_id, tab) do
     with {:ok, pid} <- Spreadsheet.Supervisor.spreadsheet(sheets_id),
          {:ok, [headers | rows]} <- Spreadsheet.fetch(pid, tab) do
-      keys = Enum.map(headers, &Recase.to_snake/1)
+      keys = column_keys(headers)
       {:ok, rows |> Enum.reject(&blank_row?/1) |> Enum.map(&Map.new(Enum.zip(keys, &1)))}
     else
       {:ok, _} -> {:ok, []}
       {:error, _} = error -> error
       other -> {:error, other}
     end
+  end
+
+  @doc """
+  Snake-cases header names into map keys, disambiguating repeats with
+  numeric suffixes: `["Score", "Score"]` becomes `["score", "score_2"]`.
+  Unnamed (blank or missing) headers are treated as sharing one base key,
+  so they too receive suffixes (`""`, `"_2"`, ...) instead of colliding to
+  a `nil` key. This matters for the legacy `Raw Scores` tab, whose four
+  placement columns share a `Score` header; without suffixes all but the
+  last would vanish when building row maps.
+  """
+  @spec column_keys([String.t() | nil]) :: [String.t()]
+  def column_keys(headers) do
+    {keys, _taken} =
+      Enum.map_reduce(headers, MapSet.new(), fn header, taken ->
+        base = if is_binary(header), do: Recase.to_snake(header), else: ""
+        key = dedupe_key(base, taken)
+        {key, MapSet.put(taken, key)}
+      end)
+
+    keys
+  end
+
+  defp dedupe_key(base, taken) do
+    if MapSet.member?(taken, base), do: dedupe_key(base, taken, 2), else: base
+  end
+
+  defp dedupe_key(base, taken, n) do
+    candidate = "#{base}_#{n}"
+    if MapSet.member?(taken, candidate), do: dedupe_key(base, taken, n + 1), else: candidate
   end
 
   @doc "Returns the tab titles present in the spreadsheet."

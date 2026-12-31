@@ -66,16 +66,6 @@ Manual pass over `scoring.ex` before it becomes the validation core for
   fine for sheets (dups are rejected downstream by `record_game`) but
   worth a decision once `PerGame` lands.
 
-## TODO: `Sheets.fetch_sheet/2` collapses duplicate header columns
-
-Row maps are built with `Map.new(Enum.zip(keys, row))`, so repeated header
-names overwrite each other (last one wins). Harmless for the 2026+
-`Games`/`Scores` tabs, but the legacy `Raw Scores` tab has four columns named
-`Score` — verified live: 16 headers collapse to 13 keys, keeping only the
-4th-place score. Must be made collision-safe (positional suffixes, or let
-`PerGame` parse raw `[headers | rows]`) **before** building the PerGame
-importer on top of it.
-
 ## API
 
 `POST /api/leaderboards/:leaderboard_slug/games` requires `Authorization: Bearer

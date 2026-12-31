@@ -7,6 +7,7 @@ defmodule Rinshan.Records.Sheets.ImportTest do
   alias Rinshan.Records.Game
   alias Rinshan.Records.Player
   alias Rinshan.Records.Sheets.Import
+  alias Rinshan.Records.Sheets.PerGame
   alias Rinshan.Records.Sheets.PerPlayer
   alias Rinshan.RecordsFixtures
 
@@ -19,14 +20,20 @@ defmodule Rinshan.Records.Sheets.ImportTest do
   end
 
   describe "format dispatch" do
-    test "the PerPlayer format is registered for the 2026+ generations" do
-      assert Import.formats() == %{2026 => PerPlayer, 2027 => PerPlayer}
-      assert Import.supported?(%Rinshan.Records.Leaderboard{year: 2027})
-      refute Import.supported?(%Rinshan.Records.Leaderboard{year: 2025})
+    test "formats are registered per sheet generation" do
+      assert Import.formats() == %{
+               2024 => PerGame,
+               2025 => PerGame,
+               2026 => PerPlayer,
+               2027 => PerPlayer
+             }
+
+      assert Import.supported?(%Rinshan.Records.Leaderboard{year: 2025})
+      refute Import.supported?(%Rinshan.Records.Leaderboard{year: 2023})
     end
 
     test "format_for/1 raises for unregistered years" do
-      leaderboard = %Rinshan.Records.Leaderboard{name: "Club 2025", year: 2025}
+      leaderboard = %Rinshan.Records.Leaderboard{name: "Club 2023", year: 2023}
       assert_raise ArgumentError, fn -> Import.format_for(leaderboard) end
     end
   end
@@ -60,6 +67,16 @@ defmodule Rinshan.Records.Sheets.ImportTest do
         ])
 
       assert [%{paid_through: ~D[2026-12-31]}] = merged
+    end
+
+    test "same-year boards do not override each other; first merged keeps the name" do
+      merged =
+        Import.merge_registry([
+          {{2025, 3}, registry_entry("alice", name: "Club Name")},
+          {{2025, 4}, registry_entry("alice", name: "Pre-Season Name")}
+        ])
+
+      assert [%{name: "Club Name", year: 2025}] = merged
     end
   end
 
@@ -116,9 +133,9 @@ defmodule Rinshan.Records.Sheets.ImportTest do
   describe "sync_leaderboard/2 error contract" do
     test "unsupported years return an error tuple" do
       leaderboard =
-        RecordsFixtures.leaderboard_fixture(%{name: "Club 2025", year: 2025, ruleset: :qcr_2025})
+        RecordsFixtures.leaderboard_fixture(%{name: "Old Cup", year: 2023, ruleset: :qcr_2025})
 
-      assert {:error, {:unsupported_year, 2025}} = Import.sync_leaderboard(leaderboard)
+      assert {:error, {:unsupported_year, 2023}} = Import.sync_leaderboard(leaderboard)
     end
 
     test "unreadable sheets return an error tuple instead of raising" do

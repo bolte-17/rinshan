@@ -69,24 +69,6 @@ defmodule Rinshan.Records.Sheets.PerPlayerTest do
     year: 2026
   }
 
-  describe "registry_from_rows/1" do
-    test "normalizes registry rows" do
-      rows = [
-        %{"discord_id" => "alex", "name" => "Joel", "paid_membership" => "no"},
-        %{"discord_id" => "zoe", "name" => " Zoe (Display) ", "paid_membership" => "yes"}
-      ]
-
-      assert [
-               %{discord_id: "alex", name: "Joel", paid_membership: false},
-               %{discord_id: "zoe", name: "Zoe (Display)", paid_membership: true}
-             ] = PerPlayer.registry_from_rows(rows)
-    end
-
-    test "drops rows without a discord handle" do
-      assert PerPlayer.registry_from_rows([%{"name" => "Ghost"}]) == []
-    end
-  end
-
   describe "games_from_rows/3" do
     test "builds record_game attrs from games and scores tabs" do
       [attrs] = PerPlayer.games_from_rows([@game_row], @score_rows, @club_2026)

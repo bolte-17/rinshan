@@ -30,9 +30,10 @@ defmodule Rinshan.Records.Sheets.Import do
   alias Rinshan.Records.{Game, Leaderboard, Player}
   alias Rinshan.Records.Sheets
   alias Rinshan.Records.Sheets.Format
+  alias Rinshan.Records.Sheets.PerGame
   alias Rinshan.Records.Sheets.PerPlayer
 
-  @formats %{2026 => PerPlayer, 2027 => PerPlayer}
+  @formats %{2024 => PerGame, 2025 => PerGame, 2026 => PerPlayer, 2027 => PerPlayer}
 
   @type merged_player :: %{
           discord_id: String.t(),
@@ -183,8 +184,10 @@ defmodule Rinshan.Records.Sheets.Import do
 
   @doc """
   Merged registry rows into one record per Discord handle. Entries must be
-  `{sort_key, entry}` pairs ordered by ascending leaderboard year so later
-  registries override earlier ones.
+  `{sort_key, entry}` pairs ordered by ascending leaderboard year. A later
+  year's registry overrides earlier names; boards sharing the same year
+  are first-wins, so the seed order gives the main-season board primacy
+  over its pre-season sibling (both sort before any later year).
   """
   @spec merge_registry([{term(), Format.registry_entry()}]) :: [merged_player()]
   def merge_registry(entries) do
@@ -210,9 +213,11 @@ defmodule Rinshan.Records.Sheets.Import do
   end
 
   defp combine(existing, year, entry) do
+    newer_year? = year > existing.year
+
     %{
       discord_id: existing.discord_id,
-      name: (present(entry.name) && entry.name) || existing.name,
+      name: if(newer_year? and present(entry.name), do: entry.name, else: existing.name),
       paid_through: paid_through(year, entry) || existing.paid_through,
       year: max(existing.year, year)
     }

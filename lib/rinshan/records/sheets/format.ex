@@ -11,8 +11,8 @@ defmodule Rinshan.Records.Sheets.Format do
 
   * `Rinshan.Records.Sheets.PerPlayer` (2026+) - detail rows, one per
     player-seat across the `Games` and `Scores` tabs.
-  * `Rinshan.Records.Sheets.PerGame` (2024/2025, to be built) - one wide
-    pivoted row per game in the `Raw Scores` tab.
+  * `Rinshan.Records.Sheets.PerGame` (2024/2025) - one wide pivoted row
+    per game in the `Raw Scores` tab.
   """
 
   alias Rinshan.Records.Leaderboard
