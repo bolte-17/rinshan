@@ -244,6 +244,78 @@ defmodule Rinshan.Records do
   end
 
   @doc """
+  The player's standings on their most recent leaderboard (newest `year`
+  first, club before friendly before tournament, then most recently played),
+  for each table size they played there.
+
+  Returns `nil` when the player has no leaderboard games. Otherwise:
+
+      %{
+        leaderboard: %Leaderboard{},
+        boards: %{pos_integer() => %{rank: pos_integer(), score: float(), hanchan: float()}}
+      }
+
+  `boards` is keyed by `player_count`; `rank` places the player among all
+  players with games on that board at that size by total score, `score` is
+  total plus/minus in points, and `hanchan` is `sum(rounds) / 2`.
+  """
+  def get_player_leaderboard_snapshot(player_id) do
+    with %Leaderboard{} = leaderboard <- latest_player_leaderboard(player_id) do
+      %{leaderboard: leaderboard, boards: player_board_standings(player_id, leaderboard.id)}
+    end
+  end
+
+  defp latest_player_leaderboard(player_id) do
+    type_order = %{club: 0, friendly: 1, tournament: 2}
+
+    from(g in Game,
+      join: s in assoc(g, :scores),
+      join: lb in assoc(g, :leaderboard),
+      where: s.player_id == ^player_id,
+      group_by: lb.id,
+      select: %{leaderboard: lb, last_played: max(g.played_at)}
+    )
+    |> Repo.all()
+    |> Enum.min_by(
+      fn %{leaderboard: lb, last_played: played_at} ->
+        {-(lb.year || 0), type_order[lb.type] || 3, -DateTime.to_unix(played_at)}
+      end,
+      fn -> nil end
+    )
+    |> case do
+      nil -> nil
+      %{leaderboard: lb} -> lb
+    end
+  end
+
+  defp player_board_standings(player_id, leaderboard_id) do
+    per_player =
+      from(s in Score,
+        join: g in assoc(s, :game),
+        where: g.leaderboard_id == ^leaderboard_id,
+        group_by: [g.player_count, s.player_id],
+        select: %{
+          player_count: g.player_count,
+          player_id: s.player_id,
+          score: sum(s.plus_minus_tenths) / 10.0,
+          hanchan: sum(g.rounds) / 2.0,
+          rank:
+            rank()
+            |> over(partition_by: g.player_count, order_by: [desc: sum(s.plus_minus_tenths)])
+        }
+      )
+
+    from(row in subquery(per_player),
+      where: row.player_id == ^player_id,
+      select: {row.player_count, row.rank, row.score, row.hanchan}
+    )
+    |> Repo.all()
+    |> Map.new(fn {player_count, rank, score, hanchan} ->
+      {player_count, %{rank: rank, score: score, hanchan: hanchan}}
+    end)
+  end
+
+  @doc """
   Most recent games played by a player, newest first (`played_at`, `id` desc),
   with `:leaderboard` and `scores: [:player]` preloaded.
 
@@ -307,6 +379,8 @@ defmodule Rinshan.Records do
   def get_leaderboard!(id), do: Repo.get!(Leaderboard, id)
 
   def get_leaderboard_rankings(leaderboard, player_count \\ nil)
+
+  def get_leaderboard_rankings(nil, _player_count), do: []
 
   def get_leaderboard_rankings(%Leaderboard{id: id, year: year}, player_count) do
     do_get_leaderboard_rankings(id, year, player_count)

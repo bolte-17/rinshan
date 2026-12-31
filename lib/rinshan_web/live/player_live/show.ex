@@ -121,6 +121,13 @@ defmodule RinshanWeb.PlayerLive.Show do
     trend_games =
       Records.list_player_games(player.id, player_count: table_size, limit: trend_window)
 
+    ratings = %{
+      4 => Ratings.current_ratings([player.id], 4) |> Map.get(player.id),
+      3 => Ratings.current_ratings([player.id], 3) |> Map.get(player.id)
+    }
+
+    snapshot = Records.get_player_leaderboard_snapshot(player.id)
+
     {:noreply,
      socket
      |> assign(
@@ -129,9 +136,10 @@ defmodule RinshanWeb.PlayerLive.Show do
        table_size: table_size,
        trend_window: trend_window,
        stats: stats,
-       rating: Ratings.current_ratings([player.id], table_size) |> Map.get(player.id),
+       rating: ratings[table_size],
        history: Ratings.rating_history(player.id, table_size),
-       trend_points: build_trend_points(trend_games, player.id)
+       trend_points: build_trend_points(trend_games, player.id),
+       meta_tags: build_meta_tags(player, ratings, snapshot)
      )
      |> stream(:games, games, reset: true)}
   end
@@ -218,4 +226,74 @@ defmodule RinshanWeb.PlayerLive.Show do
 
   defp put_param(map, _key, value, default) when value == default, do: map
   defp put_param(map, key, value, _default), do: Map.put(map, key, value)
+
+  defp build_meta_tags(player, ratings, snapshot) do
+    description =
+      [rating_line(ratings), board_line(snapshot)]
+      |> Enum.reject(&is_nil/1)
+      |> Enum.join("\n")
+
+    tags = [
+      %{property: "og:type", content: "profile"},
+      %{property: "og:title", content: player.name},
+      %{property: "og:url", content: url(~p"/players/#{player.id}")}
+    ]
+
+    if description == "" do
+      tags
+    else
+      tags ++ [%{property: "og:description", content: description}]
+    end
+  end
+
+  defp rating_line(ratings) do
+    parts =
+      [{4, "四"}, {3, "三"}]
+      |> Enum.flat_map(fn {pc, symbol} ->
+        case Map.get(ratings, pc) do
+          nil -> []
+          rating -> ["#{symbol} #{display_skill(rating)}"]
+        end
+      end)
+
+    if parts == [], do: nil, else: Enum.join(parts, " · ")
+  end
+
+  defp board_line(nil), do: nil
+
+  defp board_line(%{leaderboard: lb, boards: boards}) do
+    parts =
+      [{4, "四"}, {3, "三"}]
+      |> Enum.flat_map(fn {pc, symbol} ->
+        case Map.get(boards, pc) do
+          nil ->
+            []
+
+          standing ->
+            [
+              "#{symbol} ##{standing.rank} (#{format_signed(standing.score)}, #{format_half(standing.hanchan)} 半荘)"
+            ]
+        end
+      end)
+
+    if parts == [], do: nil, else: "#{lb.name} · " <> Enum.join(parts, " · ")
+  end
+
+  defp format_signed(value) do
+    rounded = Float.round(value, 1)
+
+    cond do
+      rounded > 0 -> "+#{:erlang.float_to_binary(rounded, decimals: 1)}"
+      rounded < 0 -> :erlang.float_to_binary(rounded, decimals: 1)
+      true -> "0.0"
+    end
+  end
+
+  defp format_half(value) do
+    if value == trunc(value) do
+      Integer.to_string(trunc(value))
+    else
+      :erlang.float_to_binary(value, decimals: 1)
+    end
+  end
 end

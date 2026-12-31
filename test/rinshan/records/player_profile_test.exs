@@ -103,6 +103,73 @@ defmodule Rinshan.Records.PlayerProfileTest do
     end
   end
 
+  describe "get_player_leaderboard_snapshot/1" do
+    test "picks newest year, club before friendly, and ranks the player per table size" do
+      sfx = System.unique_integer([:positive])
+      club_name = "Snap Club 2025 #{sfx}"
+      club = leaderboard_fixture(%{name: club_name, year: 2025, type: :club})
+
+      friendly =
+        leaderboard_fixture(%{name: "Snap Friendly 2025 #{sfx}", year: 2025, type: :friendly})
+
+      old_club = leaderboard_fixture(%{name: "Snap Club 2024 #{sfx}", year: 2024, type: :club})
+
+      p = unique_player("SnapTarget")
+      rival = unique_player("SnapRival")
+      o2 = unique_player("SnapO2")
+      o3 = unique_player("SnapO3")
+
+      field = [
+        {p, 1, 40_000, 300},
+        {rival, 2, 30_000, 0},
+        {o2, 3, 20_000, -100},
+        {o3, 4, 10_000, -200}
+      ]
+
+      play(old_club, ~U[2024-05-01 12:00:00Z], field)
+
+      # most recent game overall, but still the friendly board of the same year
+      play(
+        friendly,
+        ~U[2025-06-01 12:00:00Z],
+        Enum.map(field, fn {pl, r, pt, t} ->
+          {pl, r, pt, if(pl == p, do: 9990, else: t)}
+        end)
+      )
+
+      play(club, ~U[2025-01-10 12:00:00Z], [
+        {rival, 1, 50_000, 400},
+        {p, 2, 30_000, 100},
+        {o2, 3, 20_000, -100},
+        {o3, 4, 10_000, -400}
+      ])
+
+      play(club, ~U[2025-02-10 12:00:00Z], [
+        {p, 1, 45_000, 300},
+        {rival, 2, 30_000, 50},
+        {o2, 3, 20_000, -350}
+      ])
+
+      snap = Records.get_player_leaderboard_snapshot(p.id)
+      assert snap.leaderboard.id == club.id
+
+      yonma = snap.boards[4]
+      assert yonma.rank == 2
+      assert_in_delta yonma.score, 10.0, 0.001
+      assert_in_delta yonma.hanchan, 1.0, 0.001
+
+      sanma = snap.boards[3]
+      assert sanma.rank == 1
+      assert_in_delta sanma.score, 30.0, 0.001
+      assert_in_delta sanma.hanchan, 1.0, 0.001
+    end
+
+    test "returns nil when the player has no leaderboard games" do
+      p = unique_player("SnapEmpty")
+      assert Records.get_player_leaderboard_snapshot(p.id) == nil
+    end
+  end
+
   describe "list_player_games/2" do
     test "returns newest-first games involving the player with preloads and filters" do
       lb = leaderboard_fixture(%{name: "Games Board", year: 2026})

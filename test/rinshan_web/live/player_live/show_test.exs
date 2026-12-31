@@ -170,7 +170,11 @@ defmodule RinshanWeb.PlayerLive.ShowTest do
 
   test "unrated player with no games renders placeholders and empty states", %{conn: conn} do
     p = unique_player("FreshPlayer")
-    {:ok, view, _html} = live(conn, ~p"/players/#{p.id}")
+    {:ok, view, html} = live(conn, ~p"/players/#{p.id}")
+
+    # nothing public to summarize yet -> no og:description, but the page still unfurls by title
+    refute html =~ "og:description"
+    assert html =~ "og:title"
 
     assert has_element?(view, "#player-stats-4-rating", "–")
     assert has_element?(view, "#player-stats-4-avg-score", "–")
@@ -314,6 +318,46 @@ defmodule RinshanWeb.PlayerLive.ShowTest do
     assert has_element?(opp_view, "#player-stats-3")
     refute has_element?(opp_view, "#player-stats-4")
     assert has_element?(opp_view, "#player-games #game-#{g3.id}-player-#{opp.id}.ring-1")
+  end
+
+  test "Open Graph tags describe both ratings and the latest board's standings", %{conn: conn} do
+    sfx = System.unique_integer([:positive])
+    club_name = "OG Club 2026 #{sfx}"
+    friendly_name = "OG Friendly 2026 #{sfx}"
+    club = leaderboard_fixture(%{name: club_name, year: 2026, type: :club})
+    friendly = leaderboard_fixture(%{name: friendly_name, year: 2026, type: :friendly})
+
+    p = unique_player("OGPlayer")
+    pool = player_pool(p, "og")
+
+    # most recent game is on the friendly board, but club is preferred
+    play(friendly, ~U[2026-06-01 12:00:00Z], yonma_specs(p, 4, 12_000, -300, pool))
+    play(club, ~U[2026-04-01 12:00:00Z], yonma_specs(p, 1, 42_000, 200, pool))
+    play(club, ~U[2026-04-02 12:00:00Z], sanma_specs(p, 3, 18_000, -65, pool))
+
+    {:ok, _view, html} = live(conn, ~p"/players/#{p.id}?table=3")
+
+    meta = fn selector ->
+      html
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.filter(selector)
+      |> LazyHTML.attribute("content")
+      |> List.first()
+    end
+
+    rating4 = Map.fetch!(Ratings.current_ratings([p.id], 4), p.id)
+    rating3 = Map.fetch!(Ratings.current_ratings([p.id], 3), p.id)
+
+    assert meta.("meta[property='og:title']") == "OGPlayer"
+    assert meta.("meta[property='og:site_name']") == "Queen City Riichi"
+    assert meta.("meta[property='og:type']") == "profile"
+    assert meta.("meta[name='theme-color']") == "#c90a2d"
+    assert meta.("meta[property='og:url']") =~ "/players/#{p.id}"
+
+    # meta tags are table-toggle independent: sanma is requested, both appear
+    assert meta.("meta[property='og:description']") ==
+             "四 #{display_skill(rating4)} · 三 #{display_skill(rating3)}\n" <>
+               "#{club_name} · 四 #1 (+20.0, 1 半荘) · 三 #3 (-6.5, 1 半荘)"
   end
 
   test "placement trend supports 10/20/50 windows and stars only 1st places at >= 2x target", %{

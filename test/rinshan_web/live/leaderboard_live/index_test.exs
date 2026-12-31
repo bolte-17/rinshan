@@ -251,6 +251,90 @@ defmodule RinshanWeb.LeaderboardLive.IndexTest do
     refute has_element?(view, "#{rookie_sel}.decoration-dotted")
   end
 
+  test "Open Graph tags list the top five players per table size", %{conn: conn} do
+    sfx = System.unique_integer([:positive])
+    name = "OG Board #{sfx}"
+    lb = RecordsFixtures.leaderboard_fixture(%{name: name, year: 2026})
+    slug = Recase.to_kebab(name)
+
+    og_score = fn tag, rank, tenths ->
+      %{
+        seat: Enum.at([:east, :south, :west, :north], rank - 1),
+        points: 30_000,
+        penalty: 0,
+        uma: 0,
+        rank: rank,
+        plus_minus_tenths: tenths,
+        player: %{discord_id: "og#{sfx}-#{tag}", name: "Og#{tag}"}
+      }
+    end
+
+    # yonma totals: Og1 120.0, Og5 50.0, Og2 0.0, Og6 -20.0, Og3 -30.0, Og4 -70.0
+    {:ok, _a} =
+      Records.record_game(lb, %{
+        played_at: ~U[2026-04-01 19:00:00Z],
+        rounds: 2,
+        scores: [
+          og_score.("1", 1, 900),
+          og_score.("2", 2, 100),
+          og_score.("3", 3, -300),
+          og_score.("4", 4, -700)
+        ]
+      })
+
+    {:ok, _b} =
+      Records.record_game(lb, %{
+        played_at: ~U[2026-04-08 19:00:00Z],
+        rounds: 2,
+        scores: [
+          og_score.("5", 1, 500),
+          og_score.("6", 2, -200),
+          og_score.("2", 3, -100),
+          og_score.("1", 4, 300)
+        ]
+      })
+
+    {:ok, _c} =
+      Records.record_game(lb, %{
+        played_at: ~U[2026-04-09 19:00:00Z],
+        rounds: 2,
+        scores: [
+          og_score.("s1", 1, 400),
+          og_score.("s2", 2, 0),
+          og_score.("s3", 3, -400)
+        ]
+      })
+
+    {:ok, _view, html} = live(conn, ~p"/leaderboards/#{slug}")
+
+    assert meta_content(html, "meta[property='og:title']") == "#{name} Leaderboard"
+    assert meta_content(html, "meta[property='og:url']") =~ "/leaderboards/#{slug}"
+
+    assert meta_content(html, "meta[property='og:description']") == """
+           四 #1 Og1 · #2 Og5 · #3 Og2 · #4 Og6 · #5 Og3
+           三 #1 Ogs1 · #2 Ogs2 · #3 Ogs3\
+           """
+  end
+
+  test "board with no games still has OG title but no description", %{conn: conn} do
+    sfx = System.unique_integer([:positive])
+    name = "Empty OG #{sfx}"
+    lb = RecordsFixtures.leaderboard_fixture(%{name: name, year: 2026})
+
+    {:ok, _view, html} = live(conn, ~p"/leaderboards/#{Recase.to_kebab(lb.name)}")
+
+    assert meta_content(html, "meta[property='og:title']") == "#{name} Leaderboard"
+    assert meta_content(html, "meta[property='og:description']") == nil
+  end
+
+  defp meta_content(html, selector) do
+    html
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.filter(selector)
+    |> LazyHTML.attribute("content")
+    |> List.first()
+  end
+
   defp record_tagged_game(leaderboard, played_at, prefix) do
     {:ok, game} =
       Records.record_game(leaderboard, %{

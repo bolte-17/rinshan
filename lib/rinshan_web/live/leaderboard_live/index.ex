@@ -63,21 +63,50 @@ defmodule RinshanWeb.LeaderboardLive.Index do
       leaderboards
       |> Enum.find(hd(leaderboards), &(slug(&1) == unsigned_params["leaderboard_slug"]))
 
+    yonma = Records.get_leaderboard_rankings(leaderboard, 4)
+    sanma = Records.get_leaderboard_rankings(leaderboard, 3)
+
     socket
-    |> assign(leaderboard: leaderboard)
-    |> stream(
-      :yonma,
-      Records.get_leaderboard_rankings(leaderboard, 4)
+    |> assign(
+      leaderboard: leaderboard,
+      meta_tags: build_meta_tags(leaderboard, yonma, sanma)
     )
-    |> stream(
-      :sanma,
-      Records.get_leaderboard_rankings(leaderboard, 3)
-    )
+    |> stream(:yonma, yonma)
+    |> stream(:sanma, sanma)
     |> stream(
       :recent_games,
       Records.get_leaderboard_games(leaderboard)
     )
     |> noreply
+  end
+
+  @top_players 5
+
+  defp build_meta_tags(nil, _yonma, _sanma), do: []
+
+  defp build_meta_tags(leaderboard, yonma, sanma) do
+    lines =
+      [{"四", yonma}, {"三", sanma}]
+      |> Enum.reject(fn {_sym, rows} -> rows == [] end)
+      |> Enum.map(fn {sym, rows} ->
+        top =
+          rows
+          |> Enum.take(@top_players)
+          |> Enum.map_join(" · ", fn row -> "##{row.rank} #{row.player.name}" end)
+
+        "#{sym} #{top}"
+      end)
+
+    tags = [
+      %{property: "og:title", content: "#{leaderboard.name} Leaderboard"},
+      %{property: "og:url", content: url(~p"/leaderboards/#{slug(leaderboard)}")}
+    ]
+
+    if lines == [] do
+      tags
+    else
+      tags ++ [%{property: "og:description", content: Enum.join(lines, "\n")}]
+    end
   end
 
   @impl true
