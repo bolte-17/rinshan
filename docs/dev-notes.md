@@ -58,28 +58,15 @@ nothing being read. Ungated `ImportWorker` inserts and the
 `mix rinshan.import_sheets` task force immediate runs. The `imports`
 queue is concurrency 1, so runs never overlap on a node.
 
-## TODO: Collapse migrations
+## Migrations (Fly reset note)
 
-The Fly deployment (`rinshan.fly.dev`) is a dev prototype with disposable data.
-`priv/repo/migrations` contains incremental development migrations, including
-`20261230230653_move_rulesets_to_constants.exs` (converts `ruleset_id` to
-`ruleset`, drops `rulesets`). A deploy runs all pending migrations via
-`/app/bin/migrate`.
-
-Replace `priv/repo/migrations` with one initial migration for the current schema
-(`players`, `leaderboards` with `ruleset`, `games`, `scores`). Reset local and
-Fly databases, then re-run `mix run priv/repo/seeds.exs`.
-
-- Add `create unique_index(:leaderboards, [:name])`: seeds and any future
-  re-seed rely on read-then-insert idempotency (`Repo.get_by` on name) with no
-  constraint backing it, so concurrent or repeated seeding can duplicate rows.
-- Oban: inline `Oban.Migration.up()` (version 14 DDL + table comment) into the
-  collapsed migration instead of keeping `add_oban.exs` separate, and drop the
-  `oban_jobs` sequence assumptions by running it fresh; Oban manages its own
-  upgrade ladder from the embedded version marker.
-- Existing data is discarded, including on Fly. Confirm nothing needs preserving
-  first.
-- Deploying a fresh `create` migration without resetting the Fly DB will fail.
+Schema is a single initial migration (`InitSchema`) that includes Oban
+(`Oban.Migration.up()`, v14). The Fly deployment (`rinshan.fly.dev`) is a dev
+prototype with disposable data. Re-deploying after a migration squash requires
+resetting the Fly DB (a fresh create migration will fail against an existing DB
+with old `schema_migrations`). After reset, run seeds, then
+`mix rinshan.import_sheets` (or wait for the gated import tick) and
+`mix rinshan.refresh_ratings` only if you bypass the importer.
 
 ## TODO: Compute/validate score totals when recording a game
 

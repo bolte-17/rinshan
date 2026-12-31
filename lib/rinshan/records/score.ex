@@ -8,7 +8,7 @@ defmodule Rinshan.Records.Score do
     field :penalty, :integer
     field :rank, :integer
     field :uma, :integer
-    field :plus_minus_tenths, :integer, source: :plus_minus_x10
+    field :plus_minus_tenths, :integer
     field :skill_mu, :float
     field :skill_sigma, :float
 

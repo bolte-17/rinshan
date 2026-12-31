@@ -42,12 +42,14 @@ defmodule Rinshan.RecordsFixtures do
   Generate a leaderboard.
   """
   def leaderboard_fixture(attrs \\ %{}) do
+    n = System.unique_integer([:positive])
+
     {:ok, leaderboard} =
       attrs
       |> Enum.into(%{
-        name: "some name",
+        name: "leaderboard-#{n}",
         ruleset: :qcr_2026,
-        sheets_id: "some sheets_id"
+        sheets_id: "sheets-#{n}"
       })
       |> Rinshan.Records.create_leaderboard()
 
