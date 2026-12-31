@@ -45,7 +45,7 @@ defmodule RinshanWeb.GameLive.Components do
             <span class="w-6 shrink-0">{ordinal(idx)}</span>
             <span class="truncate">
               <.link
-                navigate={~p"/players/#{score.player.id}"}
+                navigate={~p"/players/#{score.player.id}?table=#{@game.player_count}"}
                 class={[
                   "link link-hover no-underline hover:underline hover:text-primary",
                   highlighted?(score, @highlight_player_id) && "font-semibold"

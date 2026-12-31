@@ -30,7 +30,7 @@ defmodule RinshanWeb.LeaderboardLive.Components do
           <:col :let={row} label="Player">
             <.link
               id={"leaderboard-#{@leaderboard.id}-#{@player_count}-player-#{row.player.id}"}
-              navigate={~p"/players/#{row.player.id}"}
+              navigate={~p"/players/#{row.player.id}?table=#{@player_count}"}
               class="link link-hover no-underline hover:underline hover:text-primary"
             >
               {row.player.name}

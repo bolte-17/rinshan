@@ -31,13 +31,7 @@ defmodule RinshanWeb.PlayerLive.Show do
               <.link
                 :for={pc <- [4, 3]}
                 id={"table-size-#{pc}"}
-                patch={
-                  profile_path(@player.id,
-                    table: pc,
-                    default_table: @default_table,
-                    trend_window: @trend_window
-                  )
-                }
+                patch={profile_path(@player.id, table: pc, trend_window: @trend_window)}
                 class={[
                   "btn btn-sm join-item",
                   if(@table_size == pc, do: "btn-primary", else: "btn-ghost")
@@ -65,13 +59,7 @@ defmodule RinshanWeb.PlayerLive.Show do
                 <.link
                   :for={w <- [10, 20, 50]}
                   id={"trend-window-#{w}"}
-                  patch={
-                    profile_path(@player.id,
-                      table: @table_size,
-                      default_table: @default_table,
-                      trend_window: w
-                    )
-                  }
+                  patch={profile_path(@player.id, table: @table_size, trend_window: w)}
                   class={[
                     "btn btn-sm join-item",
                     if(@trend_window == w, do: "btn-primary", else: "btn-ghost")
@@ -139,7 +127,6 @@ defmodule RinshanWeb.PlayerLive.Show do
        page_title: "#{player.name} · Profile",
        player: player,
        table_size: table_size,
-       default_table: default_table,
        trend_window: trend_window,
        stats: stats,
        rating: Ratings.current_ratings([player.id], table_size) |> Map.get(player.id),
@@ -219,7 +206,7 @@ defmodule RinshanWeb.PlayerLive.Show do
   defp profile_path(player_id, opts) do
     params =
       %{}
-      |> put_param("table", opts[:table], opts[:default_table])
+      |> put_param("table", opts[:table], nil)
       |> put_param("trend_window", opts[:trend_window], 20)
 
     if map_size(params) == 0 do

@@ -244,6 +244,78 @@ defmodule RinshanWeb.PlayerLive.ShowTest do
     assert x_for.(2025) < x_for.(2026)
   end
 
+  test "table=3 / table=4 query params link directly to that view", %{conn: conn} do
+    lb = leaderboard_fixture(%{name: "Deep Link Club 2026", year: 2026, ruleset: :qcr_2026})
+    p = unique_player("DeepLinker")
+    pool = player_pool(p, "deep")
+
+    y = play(lb, ~U[2026-04-01 12:00:00Z], yonma_specs(p, 1, 42_000, 300, pool))
+    s = play(lb, ~U[2026-04-02 12:00:00Z], sanma_specs(p, 2, 32_000, -50, pool))
+
+    {:ok, view, _html} = live(conn, ~p"/players/#{p.id}?table=3")
+
+    assert has_element?(view, "#table-size-3.btn-primary")
+    assert has_element?(view, "#player-stats-3")
+    refute has_element?(view, "#player-stats-4")
+    assert has_element?(view, "#placement-chart-point-#{s.id}")
+    refute has_element?(view, "#placement-chart-point-#{y.id}")
+    assert has_element?(view, "#player-games #game-#{s.id}-player-#{p.id}")
+    refute has_element?(view, "#player-games #game-#{y.id}-player-#{p.id}")
+
+    {:ok, view, _html} = live(conn, ~p"/players/#{p.id}?table=4")
+
+    assert has_element?(view, "#table-size-4.btn-primary")
+    assert has_element?(view, "#player-stats-4")
+    refute has_element?(view, "#player-stats-3")
+    assert has_element?(view, "#placement-chart-point-#{y.id}")
+    refute has_element?(view, "#placement-chart-point-#{s.id}")
+
+    # links always carry the explicit table param, so any view is copy-pasteable,
+    # and secondary controls preserve the current selection
+    href_of = fn selector ->
+      view
+      |> element(selector)
+      |> render()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.attribute("href")
+      |> List.first()
+    end
+
+    assert href_of.("#table-size-4") =~ "table=4"
+    assert href_of.("#table-size-3") =~ "table=3"
+    assert href_of.("#trend-window-10") =~ "table=4"
+  end
+
+  test "player links in game cards land on the matching table size view", %{conn: conn} do
+    lb = leaderboard_fixture(%{name: "Linked Nav 2026", year: 2026})
+    p = unique_player("LinkHost")
+    pool = player_pool(p, "linknav")
+    opp = Enum.at(pool, 1)
+
+    play(lb, ~U[2026-04-01 12:00:00Z], yonma_specs(p, 1, 42_000, 200, pool))
+    g3 = play(lb, ~U[2026-04-02 12:00:00Z], sanma_specs(p, 2, 32_000, -50, pool))
+
+    {:ok, view, _html} = live(conn, ~p"/players/#{p.id}?table=3")
+
+    href =
+      view
+      |> element("#player-games #game-#{g3.id}-player-#{opp.id} a")
+      |> render()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.attribute("href")
+      |> List.first()
+
+    assert href == "/players/#{opp.id}?table=3"
+
+    {:ok, opp_view, _html} = live(conn, href)
+
+    assert has_element?(opp_view, "#player-name", "linknav-opp-1")
+    assert has_element?(opp_view, "#table-size-3.btn-primary")
+    assert has_element?(opp_view, "#player-stats-3")
+    refute has_element?(opp_view, "#player-stats-4")
+    assert has_element?(opp_view, "#player-games #game-#{g3.id}-player-#{opp.id}.ring-1")
+  end
+
   test "placement trend supports 10/20/50 windows and stars only 1st places at >= 2x target", %{
     conn: conn
   } do
@@ -419,7 +491,11 @@ defmodule RinshanWeb.PlayerLive.ShowTest do
     refute has_element?(view, "#player-games #game-#{g4.id}-player-#{Enum.at(pool, 1).id}.ring-1")
     assert has_element?(view, "#player-games a[href='/leaderboards/#{slug26}']", name26)
     refute has_element?(view, "#player-games-empty:only-child")
-    assert has_element?(view, "#player-games a[href='/players/#{Enum.at(pool, 1).id}']")
+
+    assert has_element?(
+             view,
+             "#player-games a[href='/players/#{Enum.at(pool, 1).id}?table=4']"
+           )
 
     # switching shared toggle to sanma swaps recent games along with stats and trend
     view |> element("#table-size-3") |> render_click()
@@ -428,6 +504,11 @@ defmodule RinshanWeb.PlayerLive.ShowTest do
     assert has_element?(view, "#placement-chart-point-#{g3.id}")
     refute has_element?(view, "#placement-chart-point-#{g4.id}")
     assert has_element?(view, "#player-stats-3")
+
+    assert has_element?(
+             view,
+             "#player-games a[href='/players/#{Enum.at(pool, 1).id}?table=3']"
+           )
 
     # back to yonma
     view |> element("#table-size-4") |> render_click()
@@ -461,12 +542,13 @@ defmodule RinshanWeb.PlayerLive.ShowTest do
     # shared game contains b's live-navigate profile link inside its game card
     assert has_element?(
              view,
-             "#game-#{shared.id}-player-#{b.id} a[href='/players/#{b.id}'][data-phx-link='redirect']"
+             "#game-#{shared.id}-player-#{b.id} a[href='/players/#{b.id}?table=4'][data-phx-link='redirect']"
            )
 
-    {:ok, view_b, _html_b} = live_redirect(view, to: ~p"/players/#{b.id}")
+    {:ok, view_b, _html_b} = live_redirect(view, to: ~p"/players/#{b.id}?table=4")
 
     assert has_element?(view_b, "#player-name", "BetaNav")
+    assert has_element?(view_b, "#table-size-4.btn-primary")
     refute has_element?(view_b, "#player-name", "AlphaNav")
     refute has_element?(view_b, "#player-games #game-#{a_only.id}-player-#{a.id}")
     assert has_element?(view_b, "#player-games #game-#{shared.id}-player-#{b.id}.ring-1")

@@ -62,22 +62,47 @@ defmodule RinshanWeb.LeaderboardLive.IndexTest do
   end
 
   test "player names link to their player profile pages in rankings and game cards", %{conn: conn} do
+    sfx = System.unique_integer([:positive])
     leaderboard = RecordsFixtures.leaderboard_fixture(%{year: 2026})
     game = record_game(leaderboard, ~U[2026-04-01 19:00:00Z])
 
+    {:ok, sanma_game} =
+      Records.record_game(leaderboard, %{
+        played_at: ~U[2026-04-02 19:00:00Z],
+        rounds: 2,
+        scores: [
+          score("sanma-ace-#{sfx}", 1, :east, 41_000),
+          score("sanma-two-#{sfx}", 2, :south, 30_000),
+          score("sanma-three-#{sfx}", 3, :west, 20_000)
+        ]
+      })
+
     alpha = Enum.find(game.scores, &(&1.player.discord_id == "alpha"))
+    ace = Enum.find(sanma_game.scores, &(&1.player.discord_id == "sanma-ace-#{sfx}"))
 
     {:ok, view, _html} =
       live(conn, ~p"/leaderboards/#{Recase.to_kebab(leaderboard.name)}")
 
+    # yonma rankings and yonma game cards link with table=4
     assert has_element?(
              view,
-             "#leaderboard-#{leaderboard.id}-4 a[href='/players/#{alpha.player_id}']"
+             "#leaderboard-#{leaderboard.id}-4 a[href='/players/#{alpha.player_id}?table=4']"
            )
 
     assert has_element?(
              view,
-             "#game-#{game.id}-player-#{alpha.player_id} a[href='/players/#{alpha.player_id}']"
+             "#game-#{game.id}-player-#{alpha.player_id} a[href='/players/#{alpha.player_id}?table=4']"
+           )
+
+    # sanma rankings and sanma game cards link with table=3
+    assert has_element?(
+             view,
+             "#leaderboard-#{leaderboard.id}-3 a[href='/players/#{ace.player_id}?table=3']"
+           )
+
+    assert has_element?(
+             view,
+             "#game-#{sanma_game.id}-player-#{ace.player_id} a[href='/players/#{ace.player_id}?table=3']"
            )
   end
 
