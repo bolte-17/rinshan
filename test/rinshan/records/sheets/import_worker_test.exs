@@ -22,23 +22,37 @@ defmodule Rinshan.Records.Sheets.ImportWorkerTest do
     |> Repo.insert!()
   end
 
-  describe "completed_today?/1" do
-    test "marks runs since midnight Eastern as done" do
-      # now = Jul 4 02:00Z = Jul 3 22:00 EDT -> boundary Jul 3 04:00Z
+  describe "completed_this_cycle?/1" do
+    test "marks runs since the last 6pm Eastern as done" do
+      # now = Jul 4 02:00Z = Jul 3 22:00 EDT -> boundary Jul 3 18:00 EDT (22:00Z)
       now = ~U[2026-07-04 02:00:00.000000Z]
 
-      refute ImportWorker.completed_today?(now)
+      refute ImportWorker.completed_this_cycle?(now)
 
       completed_job(~U[2026-07-04 01:00:00.000000Z])
-      assert ImportWorker.completed_today?(now)
+      assert ImportWorker.completed_this_cycle?(now)
     end
 
-    test "yesterday-evening Eastern runs do not count" do
+    test "an afternoon run holds the gate closed until the 6pm rollover" do
+      # now = Jul 4 16:00Z = Jul 4 12:00 EDT -> still the Jul 3 18:00 cycle
+      now = ~U[2026-07-04 16:00:00.000000Z]
+
+      # an 11am EDT import counts against the current cycle...
+      completed_job(~U[2026-07-04 15:00:00.000000Z])
+      assert ImportWorker.completed_this_cycle?(now)
+
+      # ...but a run from yesterday afternoon (pre-rollover) does not
+      Repo.delete_all(Job)
+      completed_job(~U[2026-07-03 21:00:00.000000Z])
+      refute ImportWorker.completed_this_cycle?(now)
+    end
+
+    test "runs before the current 6pm Eastern boundary do not count" do
       now = ~U[2026-07-04 02:00:00.000000Z]
 
-      # Jul 3 03:00Z = Jul 2 23:00 EDT: previous ET calendar day
+      # Jul 3 03:00Z = Jul 2 23:00 EDT: previous cycle
       completed_job(~U[2026-07-03 03:00:00.000000Z])
-      refute ImportWorker.completed_today?(now)
+      refute ImportWorker.completed_this_cycle?(now)
     end
 
     test "only completed jobs count" do
@@ -49,14 +63,14 @@ defmodule Rinshan.Records.Sheets.ImportWorkerTest do
       |> Ecto.Changeset.change(state: "available", completed_at: nil)
       |> Repo.update!()
 
-      refute ImportWorker.completed_today?(now)
+      refute ImportWorker.completed_this_cycle?(now)
     end
 
     test "other workers' completions are ignored" do
       %Job{worker: "SomeOtherWorker", state: "completed", completed_at: DateTime.utc_now()}
       |> Repo.insert!()
 
-      refute ImportWorker.completed_today?()
+      refute ImportWorker.completed_this_cycle?()
     end
   end
 
@@ -73,14 +87,14 @@ defmodule Rinshan.Records.Sheets.ImportWorkerTest do
              }
     end
 
-    test "gated jobs skip once a same-day (ET) run completed" do
+    test "gated jobs skip once the current cycle (since 6pm ET) ran" do
       completed_job(DateTime.utc_now())
 
-      assert {:ok, %{skipped: :already_imported_today}} =
+      assert {:ok, %{skipped: :already_imported_this_cycle}} =
                perform_job(ImportWorker, %{"gated" => true})
     end
 
-    test "gated jobs run when the last completion predates today (ET)" do
+    test "gated jobs run when the last completion predates the cycle" do
       completed_job(~U[2026-07-01 02:00:00.000000Z])
 
       assert {:ok, result} = perform_job(ImportWorker, %{"gated" => true})

@@ -9,9 +9,10 @@ defmodule Rinshan.Records.Sheets.ImportBootTick do
   visitor of the day triggers boot, and the import runs ~15s later
   without depending on a wall-clock minute.
 
-  The inserted job is gated (skips when today's import already
-  completed), scheduled 15s out, and deduplicated within a short window,
-  so restart loops and boot storms collapse to one tick. It is skipped
+  The inserted job is gated (skips when the current cycle — since 6pm
+  Eastern — already completed), scheduled 15s out, and deduplicated
+  within a short window, so restart loops and boot storms collapse to
+  one tick. It is skipped
   entirely under Oban's `:testing` mode (i.e. the test environment) and
   can be silenced with `config :rinshan, :boot_import_tick, false`.
 

@@ -6,10 +6,11 @@ defmodule Rinshan.Records.Sheets.ImportWorker do
   true}`) rather than at a fixed hour, because the Fly deployment scales
   to zero: a wall-clock entry would only fire if some request happened to
   wake the machine within that exact minute. Instead, every tick asks
-  "has the import completed today (Eastern) already?" — the first visitor
-  of the day boots the app, the next tick runs the import, and all
-  following ticks are cheap no-ops. Days with no visitors import nothing,
-  but nobody sees a stale leaderboard either.
+  "has the import completed within the current cycle already?" — the
+  cycle rolling over at **6pm Eastern**, since records get keyed in the
+  1-6pm window and evening visitors (during games) should see that
+  day's entries immediately. Days with no visitors import nothing, but
+  nobody sees a stale leaderboard either.
 
   Jobs enqueued **without** the `gated` flag (e.g. by hand) always run.
   The guard reads `oban_jobs` itself — completed rows survive 7 days under
@@ -41,10 +42,10 @@ defmodule Rinshan.Records.Sheets.ImportWorker do
   @tick_coalesce_seconds 60
 
   @doc """
-  Enqueues a gated import tick (skips if today's run already completed).
-  Options: `:delay` (seconds, default 0) and `:tags`. Identical ticks
-  within a minute collapse to one job, covering boot storms and
-  cron/manual overlap.
+  Enqueues a gated import tick (skips if the current cycle's run already
+  completed). Options: `:delay` (seconds, default 0) and `:tags`.
+  Identical ticks within a minute collapse to one job, covering boot
+  storms and cron/manual overlap.
   """
   @spec schedule_gated_tick(Keyword.t()) :: {:ok, Oban.Job.t() | nil} | {:error, term()}
   def schedule_gated_tick(opts \\ []) do
@@ -66,8 +67,8 @@ defmodule Rinshan.Records.Sheets.ImportWorker do
 
   @impl true
   def perform(%Oban.Job{args: args}) do
-    if Map.get(args, "gated") && completed_today?() do
-      {:ok, %{skipped: :already_imported_today}}
+    if Map.get(args, "gated") && completed_this_cycle?() do
+      {:ok, %{skipped: :already_imported_this_cycle}}
     else
       summary = Import.sync_all([])
       Logger.info("[Sheets.Import] run complete: #{summarize(summary)}")
@@ -84,22 +85,35 @@ defmodule Rinshan.Records.Sheets.ImportWorker do
   end
 
   @doc """
-  Whether a completed `ImportWorker` job finished on or after midnight
-  Eastern. `now` is injectable for deterministic tests.
+  Whether a completed `ImportWorker` job finished within the current
+  import cycle — i.e. since the most recent 6pm Eastern. `now` is
+  injectable for deterministic tests.
   """
-  @spec completed_today?(DateTime.t()) :: boolean()
-  def completed_today?(now \\ DateTime.utc_now()) do
+  @spec completed_this_cycle?(DateTime.t()) :: boolean()
+  def completed_this_cycle?(now \\ DateTime.utc_now()) do
     Job
     |> where([j], j.worker == ^@worker)
     |> where([j], j.state == "completed")
-    |> where([j], j.completed_at >= ^et_midnight(now))
+    |> where([j], j.completed_at >= ^cycle_boundary(now))
     |> Repo.exists?()
   end
 
-  defp et_midnight(now) do
+  defp cycle_boundary(now) do
     {:ok, et_now} = DateTime.shift_zone(now, @timezone)
-    DateTime.new!(DateTime.to_date(et_now), ~T[00:00:00.000000], @timezone)
+    today = DateTime.new!(DateTime.to_date(et_now), refresh_clock(), @timezone)
+
+    if DateTime.compare(et_now, today) == :lt do
+      DateTime.new!(Date.add(DateTime.to_date(et_now), -1), refresh_clock(), @timezone)
+    else
+      today
+    end
   end
+
+  defp refresh_clock, do: ~T[18:00:00.000000]
+
+  # Cycle rolls over at 6pm Eastern: records are keyed in the 1-6pm window,
+  # so evening visitors (during games) see the fresh day without waiting
+  # for tomorrow's boundary. 6am ET DST transitions keep 18:00 well-defined.
 
   defp summarize(summary) do
     "players created=#{summary.players.players_created} updated=#{summary.players.players_updated} | " <>

@@ -37,9 +37,11 @@ Deliberate compromises and known limits:
 Added 2026-12-31 for rating cascade jobs (`ReplayWorker`, queue
 `:ratings`). **Gated cron tick**: a `*/15 * * * *` crontab entry (`config.exs`)
 enqueues `ImportWorker` with `args: %{"gated" => true}`, and the worker
-no-ops if a completed `ImportWorker` job already finished today (Eastern)
-— checked against `oban_jobs` itself (pruner keeps 7 days), so no extra
-state table exists. `ImportBootTick` (supervision child) also enqueues a
+no-ops if a completed `ImportWorker` job already finished within the
+current cycle — since the most recent **6pm Eastern**, because records
+get keyed 1-6pm and evening players should see that day's entries
+(checked against `oban_jobs` itself, pruner keeps 7 days, so no extra
+state table exists). `ImportBootTick` (supervision child) also enqueues a
 gated tick ~15s after **every boot**, deduplicated within a 60s window.
 
 Why not `0 9 * * *`: the Fly deployment uses scale-to-zero
