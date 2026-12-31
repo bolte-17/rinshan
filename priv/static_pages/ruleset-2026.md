@@ -22,6 +22,7 @@ These are the changes that commonly affect gameplay.
 - [Uma](#uma) is split in case of ties.
 
 We follow the [WRC 2025 Ruleset] for any rules specific to in-person play, including the definition of *chonbo* and dead hand under the ["lower penalties" variation](https://static1.squarespace.com/static/634a7884c297a25f06589b79/t/6361370e4ecf892aae92d39a/1667315470805/WRC+Optional+Rules+2022.pdf), with the following exception:
+
 - *Chonbo* penalty is -10 to the player's score, instead of -20.
 - *Chonbo* penalty is not enforced on beginners.
 
@@ -38,13 +39,12 @@ The following 2 yaku are specific to Season 2026, chosen by the 2025 leaderboard
   - Reveal the whole hand AND announce the waits
   - More details in [Clarification](#clarifications)
 
-
-
 ### Uma
-  - Yonma Hanchan: +24/+8/-8/-24
-  - Yonma Tonpuu: +12/+4/-4/-12
-  - Sanma Hanchan: +24/0/-24
-  - Sanma Tonpuu: +12/0/-12
+
+- Yonma Hanchan: +24/+8/-8/-24
+- Yonma Tonpuu: +12/+4/-4/-12
+- Sanma Hanchan: +24/0/-24
+- Sanma Tonpuu: +12/0/-12
 
 [Uma explained on riichi.wiki](https://riichi.wiki/Oka_and_uma)
 
@@ -59,6 +59,7 @@ E.g., for Sunday meet-ups, at 5:45 PM, tables that are playing a leaderboard gam
 Players should acknowledge this time limit before starting a game that will likely not finish by the cutoff.
 
 ## Minor Modifications
+
 These are very specific changes that rarely affect gameplay.
 
 - *Renhou* is a 7-han yaku.
@@ -74,46 +75,53 @@ These are very specific changes that rarely affect gameplay.
   - one can choose to declare *noten* regardless of the actual *tenpai* status
     - declaring *noten* for a riichi hand results in *chonbo*
 
-#### Open Riichi Clarification
+### Open Riichi Clarification
 
 - When someone declares Open Riichi, the hand reveal and wait announcement happen **AFTER** the riichi discard resolves (the same timing as putting down the 1000 bet for regular riichi). This means other players don't get to see the Open Riichi hand before deciding to call the riichi discard.
 - Non-riichi players are not allowed to deal into Open Riichi *if they can avoid it*. If dealt in by mistake, the player must take back the discard and make a valid discard.
 - Open Riichi that are dealt in by a non-riichi player (who could not avoid it) is worth yakuman, and can stack with other yakuman.
-
 
 ## Comparison with the [WRC 2025 Ruleset]
 
 WRC 2025 Rules (without modification) that are different from the base QCR ruleset (without the seasonal yaku):
 
 ### Core rules (page 6)
+
 - No red fives (changeable with Mod.2.1)
 - 30k start
 - Uma is 15/5/-5/-15
 - [Atamahane (Head Bump)](https://riichi.wiki/Atamahane)
 
 ### Riichi (page 6)
+
 - Can riichi with less than 4 tiles remaining
 - Can riichi below 1000 points
 
-### Scoring (page 7):
+### Scoring (page 7)
+
 - suttan/daisuushi/kukoshi 13/chuuren 9 are all only single yakuman
 
 ### Yaku and minipoints (page 7)
+
 - Renhou is a special mangan yaku
 - Cannot chankan concealed kan for kokushi
 - No nagashi mangan (changeable with Mod.3.2)
 - Double wind pair is 2 fu
 
 ### Miscellaneous (page 7)
+
 - No busting (changeable with Mod.5.3)
 
 ### Valid Hand (page 10)
+
 - "seven non-unique pairs" is not a valid hand
 
 ### Making a quad (page 27)
+
 - new kan dora indicators are always revealed immediately
 
 ## Legacy Rulesets
+
 - [QCR Leaderboard Ruleset 2025](/ruleset-2025)
 
 [WRC 2025 Ruleset]: https://static1.squarespace.com/static/634a7884c297a25f06589b79/t/6834d67360e19c1da6c0d12c/1748293243651/WRC+Rules+2025.pdf

@@ -38,6 +38,7 @@ The following 2 yaku are chosen by the 2026 leaderboard winners.
    - eligible tiles: <img src="/images/mantanhon-eligible-tiles.svg" alt="1-9m; 135679p; 1579s; chun" style="max-width: 30em; vertical-align: bottom;">
 
 ### Uma
+
 - Yonma Hanchan: +30/+10/-10/-30
 - Yonma Tonpuu: +15/+5/-5/-15
 - Sanma Hanchan: +30/0/-30
@@ -46,6 +47,7 @@ The following 2 yaku are chosen by the 2026 leaderboard winners.
 [Uma explained on riichi.wiki](https://riichi.wiki/Oka_and_uma)
 
 ## Penalties
+
 - We use “optional lower penalties” as defined in the [WRC Optional Rules](https://static1.squarespace.com/static/634a7884c297a25f06589b79/t/6361370e4ecf892aae92d39a/1667315470805/WRC+Optional+Rules+2022.pdf) (Mod 6.3), with one exception:
   - *Chonbo* penalty is -10 instead of -20.
 
@@ -72,6 +74,7 @@ If a player leaves without securing a substitute, their remaining hands will be 
 ### Multi-Ron
 
 In the event of double-/triple-ron:
+
 - honba bonus and riichi bets go to the next winner in turn order.
 - if the dealer is among the winners, dealership repeats.
 
@@ -88,6 +91,7 @@ Other rules are as defined in WRC Mod 3.1 (e.g.,, no penalty even if forced to d
 ## Comparison with the 2026 QCR Leaderboard Ruleset
 
 These are the notable changes from the 2026 QCR Leaderboard Ruleset:
+
 - [Uma](#uma) is changed to match WRC 2025 (24/8 -> 30/10).
 - Kan dora is now always revealed immediately.
 - [Shiiaruraotai](https://riichi.wiki/Local_yaku#Shiiaru_raotai) is no longer available as a seasonal yaku.
@@ -107,6 +111,7 @@ This section lists all notable rules in our 2027 leaderboard ruleset that are di
 This section omits any rule already mentioned above.
 
 ### Major Rules
+
 - [Abortive draws](https://riichi.wiki/Tochuu_ryuukyoku) are **off**.
 - [Kiriage Mangan](https://riichi.wiki/Japanese_mahjong_scoring_rules#Kiriage_mangan) is **on**.
 - [Agariyame and tenpaiyame](https://en.wikipedia.org/wiki/Japanese_mahjong#Runaway_victory) are **off**.
@@ -115,14 +120,17 @@ This section omits any rule already mentioned above.
 - [Uma](#uma) is split in case of ties.
 
 ### Minor Rules
+
 - Double wind pair is 2 fu
 - Can riichi with less than 4 tiles remaining
 - Cannot chankan concealed kan for kokushi
 - [Leftover riichi bets](https://riichi.wiki/Scoring_variations#End_game_riichibou) are lost.
 
 ## Legacy Rulesets
+
 - [QCR Leaderboard Ruleset 2026](/ruleset-2026)
 - [QCR Leaderboard Ruleset 2025](/ruleset-2025)
 
 ## Other Rulesets
+
 - [WRC 2025](/ruleset-wrc-2025)

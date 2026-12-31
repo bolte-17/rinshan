@@ -79,5 +79,4 @@ The prize pool includes a QCR Nike Backpack, a free [membership](/membership) vo
 
 We have hosted 3 open riichi tournaments before we rebranded to *Queen City Riichi*. The results of those tournaments are compiled in this [spreadsheet](https://docs.google.com/spreadsheets/d/1-lmgYYDgaDgA-KHfg2bbyO9-dw9cybb5JNJSIIEihgU/edit?usp=sharing).
 
-
 [WRC 2025 Ruleset]: https://static1.squarespace.com/static/634a7884c297a25f06589b79/t/6834d67360e19c1da6c0d12c/1748293243651/WRC+Rules+2025.pdf

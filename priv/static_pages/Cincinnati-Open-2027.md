@@ -1,12 +1,10 @@
 ---
 title: Cincinnati Open 2027
-show_title: false
+show_title: true
 description: Information about the 2027 Cincinnati Open tournament.
 show_description: false
 navlink: 0
 ---
-
-# Cincinnati Open 2027
 
 Queen City Riichi is hosting an open tournament on May 29-30, 2027! In addition to [prizes](#prize-structure), participants will earn qualifying points toward the [ARA Invitational 2028](https://arariichi.org/ara-invitational-2028), **pending ARA approval**.
 
@@ -114,11 +112,11 @@ TBA
 The top 4 will receive cash prizes. Cash prizes are tiered by registration count as follows:
 
 | Placement | &amp;lt;64 players | 64-95 players | &amp;gt;95 players |
-|-----------|-------------|---------------|-------------|
-| 1st       | $100        | $200          | $300        |
-| 2nd       | $75         | $150          | $225        |
-| 3rd       | $50         | $100          | $150        |
-| 4th       | $25         | $50           | $75         |
+| --------- | ------------------ | ------------- | ------------------ |
+| 1st       | $100               | $200          | $300               |
+| 2nd       | $75                | $150          | $225               |
+| 3rd       | $50                | $100          | $150               |
+| 4th       | $25                | $50           | $75                |
 
 ### Raffle Prizes
 

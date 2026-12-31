@@ -42,18 +42,18 @@ Queen City Riichi is hosting a **World Riichi League (WRL) Minor** tournament on
 
 ## Schedule
 
-| Start Time | Activity        |
-|------------|-----------------|
-| 09:30 AM   | Check-in        |
-| 09:50 AM   | Announcements   |
-| **10:00 AM**   | **Hanchan 1**       |
-| 11:40 AM   | Lunch           |
-| **12:30 PM**   | **Hanchan 2**       |
-| **02:10 PM**   | **Hanchan 3**       |
-| **03:50 PM**   | **Hanchan 4**       |
-| 05:30 PM   | Awards          |
-| 06:00 PM   | Free Play       |
-| 11:30 PM   | Venue Close     |
+| Start Time   | Activity      |
+| ------------ | ------------- |
+| 09:30 AM     | Check-in      |
+| 09:50 AM     | Announcements |
+| **10:00 AM** | **Hanchan 1** |
+| 11:40 AM     | Lunch         |
+| **12:30 PM** | **Hanchan 2** |
+| **02:10 PM** | **Hanchan 3** |
+| **03:50 PM** | **Hanchan 4** |
+| 05:30 PM     | Awards        |
+| 06:00 PM     | Free Play     |
+| 11:30 PM     | Venue Close   |
 
 ## Amenities and Food
 
