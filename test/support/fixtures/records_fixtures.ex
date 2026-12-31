@@ -13,8 +13,8 @@ defmodule Rinshan.RecordsFixtures do
       |> Enum.into(%{
         leftover_points: 42,
         played_at: ~U[2026-03-05 04:15:00Z],
-        player_count: 42,
-        rounds: 42
+        player_count: 4,
+        rounds: 2
       })
       |> Rinshan.Records.create_game()
 

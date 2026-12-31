@@ -29,10 +29,11 @@ defmodule RinshanWeb.Router do
     end
   end
 
-  # Other scopes may use custom stacks.
-  # scope "/api", RinshanWeb do
-  #   pipe_through :api
-  # end
+  scope "/api", RinshanWeb.API do
+    pipe_through [:api, RinshanWeb.Plugs.APIAuth]
+
+    post "/leaderboards/:leaderboard_slug/games", GameController, :create
+  end
 
   # Enable LiveDashboard in development
   if Application.compile_env(:rinshan, :dev_routes) do

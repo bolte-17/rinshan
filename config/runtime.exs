@@ -20,6 +20,10 @@ if System.get_env("PHX_SERVER") do
   config :rinshan, RinshanWeb.Endpoint, server: true
 end
 
+if token = System.get_env("RINSHAN_API_TOKEN") do
+  config :rinshan, :api_auth, token: token
+end
+
 config :rinshan, RinshanWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 

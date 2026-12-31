@@ -7,7 +7,7 @@ defmodule Rinshan.Records.Player do
   schema "players" do
     field :name, :string
     field :discord_id, :string
-    field :discord_uid, :integer
+    field :discord_uid, :id
     field :paid_through, :date
 
     has_many :scores, Score
@@ -21,5 +21,7 @@ defmodule Rinshan.Records.Player do
     player
     |> cast(attrs, [:name, :discord_id, :discord_uid, :paid_through])
     |> validate_required([:name])
+    |> unique_constraint(:discord_id)
+    |> unique_constraint(:discord_uid)
   end
 end

@@ -20,6 +20,6 @@ defmodule Rinshan.Records.Score do
   def changeset(score, attrs) do
     score
     |> cast(attrs, [:seat, :points, :penalty, :rank, :uma, :plus_minus_tenths, :player_id])
-    |> validate_required([:points, :penalty])
+    |> validate_required([:points, :penalty, :plus_minus_tenths])
   end
 end

@@ -260,6 +260,228 @@ defmodule Rinshan.Records do
   end
 
   @doc """
+  Returns a leaderboard by its URL slug (derived from `name` via `Recase.to_kebab/1`).
+
+  Returns `nil` if no leaderboard matches.
+  """
+  def get_leaderboard_by_slug(slug) when is_binary(slug) do
+    Leaderboard
+    |> Repo.all()
+    |> Enum.find(&(Recase.to_kebab(&1.name) == slug))
+  end
+
+  @record_game_player_retries 3
+
+  @doc """
+  Records a game with its scores on a leaderboard.
+
+  Each score in `"scores"` (or `:scores`) must include a `"player"` map with
+  `discord_uid` and/or `discord_id` (and optionally `name`). Players are matched
+  by `discord_uid` first; when a `discord_uid` is supplied but not found,
+  `discord_id` only matches players without a `discord_uid` yet. Missing players
+  are created; existing players are never backfilled. If another request creates
+  a player concurrently, unique-constraint conflicts are retried by reusing the
+  now-existing player.
+
+  Score values (`points`, `penalty`, `rank`, `uma`, `plus_minus_tenths`) are
+  persisted as given by the caller, and `plus_minus_tenths` is required.
+
+  Returns `{:ok, %Game{}}` with `scores` (and their `player`) preloaded, or
+  `{:error, %Ecto.Changeset{}}`.
+  """
+  def record_game(%Leaderboard{} = leaderboard, attrs) when is_map(attrs) do
+    attrs = stringify_keys(attrs)
+    scores_params = Map.get(attrs, "scores")
+
+    if is_list(scores_params) and scores_params != [] do
+      game_attrs =
+        attrs
+        |> Map.take(["played_at", "rounds", "leftover_points"])
+        |> Map.put("player_count", Map.get(attrs, "player_count") || length(scores_params))
+        |> Map.put_new("leftover_points", 0)
+
+      run_record_game(leaderboard, game_attrs, scores_params, @record_game_player_retries)
+    else
+      changeset =
+        leaderboard
+        |> Ecto.build_assoc(:games)
+        |> Game.changeset(%{})
+        |> Ecto.Changeset.add_error(:scores, "can't be blank")
+
+      {:error, changeset}
+    end
+  end
+
+  # A failed unique-constraint insert aborts the current Postgres transaction,
+  # so refetching existing players requires a fresh transaction after rollback.
+  defp run_record_game(leaderboard, game_attrs, scores_params, retries_left) do
+    case do_record_game(leaderboard, game_attrs, scores_params) do
+      {:error, %Ecto.Changeset{data: %Player{}} = changeset} ->
+        if retries_left > 0 and unique_player_conflict?(changeset) and
+             conflicting_player_exists?(changeset) do
+          run_record_game(leaderboard, game_attrs, scores_params, retries_left - 1)
+        else
+          {:error, changeset}
+        end
+
+      result ->
+        result
+    end
+  end
+
+  defp do_record_game(leaderboard, game_attrs, scores_params) do
+    Repo.transaction(fn ->
+      with {:ok, score_attrs} <- build_score_attrs(scores_params),
+           {:ok, game} <-
+             leaderboard
+             |> Ecto.build_assoc(:games)
+             |> Game.changeset(Map.put(game_attrs, "scores", score_attrs))
+             |> Repo.insert() do
+        Repo.preload(game, scores: [:player])
+      else
+        {:error, %Ecto.Changeset{} = changeset} -> Repo.rollback(changeset)
+      end
+    end)
+  end
+
+  defp unique_player_conflict?(changeset) do
+    Enum.any?([:discord_uid, :discord_id], fn field ->
+      Enum.any?(Keyword.get_values(changeset.errors, field), fn {_message, opts} ->
+        opts[:constraint] == :unique
+      end)
+    end)
+  end
+
+  defp conflicting_player_exists?(changeset) do
+    uid = Ecto.Changeset.get_field(changeset, :discord_uid)
+    discord_id = Ecto.Changeset.get_field(changeset, :discord_id)
+
+    (is_integer(uid) and not is_nil(Repo.get_by(Player, discord_uid: uid))) or
+      not is_nil(find_player_by_tag(discord_id, is_integer(uid)))
+  end
+
+  defp build_score_attrs(scores_params) do
+    scores_params
+    |> Enum.reduce_while({:ok, []}, fn score_params, {:ok, acc} ->
+      if is_map(score_params) do
+        score_params = stringify_keys(score_params)
+        player_params = score_params["player"]
+
+        if is_map(player_params) do
+          case find_or_create_player(player_params) do
+            {:ok, player} ->
+              attrs =
+                score_params
+                |> Map.take(["seat", "points", "penalty", "rank", "uma", "plus_minus_tenths"])
+                |> Map.put_new("penalty", 0)
+                |> Map.put("player_id", player.id)
+
+              {:cont, {:ok, [attrs | acc]}}
+
+            {:error, changeset} ->
+              {:halt, {:error, changeset}}
+          end
+        else
+          {:halt, {:error, player_params_error()}}
+        end
+      else
+        {:halt, {:error, player_params_error()}}
+      end
+    end)
+    |> case do
+      {:ok, reversed} -> {:ok, Enum.reverse(reversed)}
+      {:error, changeset} -> {:error, changeset}
+    end
+  end
+
+  defp find_or_create_player(attrs) do
+    attrs = stringify_keys(attrs)
+    uid = normalize_uid(attrs["discord_uid"])
+    discord_id = normalize_string(attrs["discord_id"])
+    name = normalize_string(attrs["name"])
+
+    player =
+      if is_integer(uid) do
+        Repo.get_by(Player, discord_uid: uid) || find_player_by_tag(discord_id, true)
+      else
+        find_player_by_tag(discord_id, false)
+      end
+
+    case player do
+      %Player{} = player -> {:ok, player}
+      nil -> insert_discord_player(discord_id, uid, name)
+    end
+  end
+
+  defp find_player_by_tag(discord_id, unlinked_only?) when is_binary(discord_id) do
+    query =
+      if unlinked_only? do
+        from p in Player, where: p.discord_id == ^discord_id and is_nil(p.discord_uid)
+      else
+        from p in Player, where: p.discord_id == ^discord_id
+      end
+
+    Repo.one(query)
+  end
+
+  defp find_player_by_tag(_, _unlinked_only?), do: nil
+
+  defp insert_discord_player(discord_id, uid, _name)
+       when is_nil(discord_id) and is_nil(uid) do
+    {:error, player_params_error()}
+  end
+
+  defp insert_discord_player(discord_id, uid, name) do
+    attrs =
+      %{}
+      |> Map.put("name", name || discord_id || "discord:#{uid}")
+      |> put_if_present("discord_id", discord_id)
+      |> put_if_present("discord_uid", uid)
+
+    %Player{}
+    |> Player.changeset(attrs)
+    |> Repo.insert()
+  end
+
+  defp player_params_error do
+    Ecto.Changeset.change(%Player{})
+    |> Ecto.Changeset.add_error(:discord_uid, "or discord_id is required")
+  end
+
+  defp stringify_keys(map) do
+    Map.new(map, fn {key, value} -> {to_string(key), value} end)
+  end
+
+  defp normalize_string(value) when is_binary(value) do
+    case String.trim(value) do
+      "" -> nil
+      trimmed -> trimmed
+    end
+  end
+
+  defp normalize_string(_), do: nil
+
+  defp normalize_uid(value) when is_integer(value), do: value
+
+  defp normalize_uid(value) when is_binary(value) do
+    case normalize_string(value) do
+      nil ->
+        nil
+
+      trimmed ->
+        case Integer.parse(trimmed) do
+          {parsed, ""} -> parsed
+          _ -> trimmed
+        end
+    end
+  end
+
+  defp normalize_uid(value), do: value
+
+  defp put_if_present(map, _key, nil), do: map
+  defp put_if_present(map, key, value), do: Map.put(map, key, value)
+
+  @doc """
   Creates a leaderboard.
 
   ## Examples
