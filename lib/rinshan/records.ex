@@ -112,7 +112,7 @@ defmodule Rinshan.Records do
     Game.changeset(game, attrs)
   end
 
-  alias Rinshan.Records.Player
+  alias Rinshan.Records.{Player, Score}
 
   @doc """
   Returns the list of players.
@@ -208,6 +208,73 @@ defmodule Rinshan.Records do
     Player.changeset(player, attrs)
   end
 
+  @doc """
+  Aggregate game stats for a player at a given table size (`3` or `4`).
+
+  `hanchan` is `sum(rounds) / 2`, `avg_score` is mean plus/minus per hanchan
+  (`sum(plus_minus_tenths) / 10 / hanchan`, `nil` when undefined), and
+  `placements` maps rank (`1`–`4`) to the number of games at that rank.
+  """
+  def get_player_table_stats(player_id, player_count) when player_count in [3, 4] do
+    row =
+      from(s in Score,
+        join: g in assoc(s, :game),
+        where: s.player_id == ^player_id and g.player_count == ^player_count,
+        select: %{
+          games: count(s.id),
+          rounds: coalesce(sum(g.rounds), 0),
+          plus_minus_tenths: coalesce(sum(s.plus_minus_tenths), 0),
+          place_1: coalesce(sum(fragment("CASE WHEN ? = 1 THEN 1 ELSE 0 END", s.rank)), 0),
+          place_2: coalesce(sum(fragment("CASE WHEN ? = 2 THEN 1 ELSE 0 END", s.rank)), 0),
+          place_3: coalesce(sum(fragment("CASE WHEN ? = 3 THEN 1 ELSE 0 END", s.rank)), 0),
+          place_4: coalesce(sum(fragment("CASE WHEN ? = 4 THEN 1 ELSE 0 END", s.rank)), 0)
+        }
+      )
+      |> Repo.one()
+
+    hanchan = row.rounds / 2.0
+    score = row.plus_minus_tenths / 10.0
+
+    %{
+      games: row.games,
+      hanchan: hanchan,
+      avg_score: if(hanchan > 0, do: score / hanchan, else: nil),
+      placements: %{1 => row.place_1, 2 => row.place_2, 3 => row.place_3, 4 => row.place_4}
+    }
+  end
+
+  @doc """
+  Most recent games played by a player, newest first (`played_at`, `id` desc),
+  with `:leaderboard` and `scores: [:player]` preloaded.
+
+  Options:
+  * `:player_count` - restrict to `3` (sanma) or `4` (yonma); `nil` means all
+  * `:limit` - maximum games to return (default `20`)
+  """
+  def list_player_games(player_id, opts \\ []) do
+    limit = Keyword.get(opts, :limit, 20)
+    player_count = Keyword.get(opts, :player_count)
+
+    query =
+      from(g in Game,
+        join: s in Score,
+        on: s.game_id == g.id and s.player_id == ^player_id,
+        order_by: [desc: g.played_at, desc: g.id],
+        limit: ^limit
+      )
+
+    query =
+      if player_count in [3, 4] do
+        from([g, s] in query, where: g.player_count == ^player_count)
+      else
+        query
+      end
+
+    query
+    |> preload([g], [:leaderboard, scores: [:player]])
+    |> Repo.all()
+  end
+
   alias Rinshan.Records.Leaderboard
 
   @doc """
@@ -241,16 +308,48 @@ defmodule Rinshan.Records do
 
   def get_leaderboard_rankings(leaderboard, player_count \\ nil)
 
-  def get_leaderboard_rankings(%Leaderboard{id: id}, player_count) do
-    get_leaderboard_rankings(id, player_count)
+  def get_leaderboard_rankings(%Leaderboard{id: id, year: year}, player_count) do
+    do_get_leaderboard_rankings(id, year, player_count)
   end
 
   def get_leaderboard_rankings(leaderboard_id, player_count) do
+    %Leaderboard{year: year} = get_leaderboard!(leaderboard_id)
+    do_get_leaderboard_rankings(leaderboard_id, year, player_count)
+  end
+
+  defp do_get_leaderboard_rankings(leaderboard_id, year, player_count) do
     leaderboard_id
     |> Leaderboard.Query.players_ranked(player_count)
     |> Repo.all()
     |> attach_ratings(leaderboard_id, player_count)
+    |> attach_year_deltas(year, player_count)
   end
+
+  # Change in ordinal rating between the player's last game on this board and
+  # their rating entering the board's year (last rated game before Jan 1).
+  defp attach_year_deltas(rows, year, player_count)
+       when is_integer(year) and player_count in [3, 4] do
+    cutoff = DateTime.new!(Date.new!(year, 1, 1), ~T[00:00:00], "Etc/UTC")
+
+    baseline_points =
+      rows
+      |> Enum.map(& &1.id)
+      |> Ratings.ratings_before(player_count, cutoff)
+      |> Map.new(fn {player_id, rating} -> {player_id, Ratings.ordinal_points(rating)} end)
+
+    Enum.map(rows, fn row ->
+      base = Map.get(baseline_points, row.id)
+
+      delta =
+        if row.rating && base do
+          Ratings.ordinal_points(row.rating) - base
+        end
+
+      %{row | rating_delta: delta}
+    end)
+  end
+
+  defp attach_year_deltas(rows, _year, _player_count), do: rows
 
   # A player's rating is global per table size, but the board's table shows each
   # player's rating frozen at their last game *on that leaderboard*.

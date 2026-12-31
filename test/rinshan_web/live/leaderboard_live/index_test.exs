@@ -9,13 +9,17 @@ defmodule RinshanWeb.LeaderboardLive.IndexTest do
   alias Rinshan.RecordsFixtures
 
   defp score(tag, rank, seat, points) do
+    score(tag, rank, seat, points, 0)
+  end
+
+  defp score(tag, rank, seat, points, plus_minus_tenths) do
     %{
       seat: seat,
       points: points,
       penalty: 0,
       rank: rank,
       uma: 0,
-      plus_minus_tenths: 0,
+      plus_minus_tenths: plus_minus_tenths,
       player: %{discord_id: tag}
     }
   end
@@ -57,6 +61,26 @@ defmodule RinshanWeb.LeaderboardLive.IndexTest do
     assert has_element?(view, ".text-success", display_skill_delta(delta))
   end
 
+  test "player names link to their player profile pages in rankings and game cards", %{conn: conn} do
+    leaderboard = RecordsFixtures.leaderboard_fixture(%{year: 2026})
+    game = record_game(leaderboard, ~U[2026-04-01 19:00:00Z])
+
+    alpha = Enum.find(game.scores, &(&1.player.discord_id == "alpha"))
+
+    {:ok, view, _html} =
+      live(conn, ~p"/leaderboards/#{Recase.to_kebab(leaderboard.name)}")
+
+    assert has_element?(
+             view,
+             "#leaderboard-#{leaderboard.id}-4 a[href='/players/#{alpha.player_id}']"
+           )
+
+    assert has_element?(
+             view,
+             "#game-#{game.id}-player-#{alpha.player_id} a[href='/players/#{alpha.player_id}']"
+           )
+  end
+
   test "players without rated games show the unrated placeholder", %{conn: conn} do
     leaderboard = RecordsFixtures.leaderboard_fixture(%{name: "Friendly 2026", year: 2026})
 
@@ -79,5 +103,142 @@ defmodule RinshanWeb.LeaderboardLive.IndexTest do
 
     # sanma board pending its refresh: ratings render as "–", no crash
     assert html =~ "–"
+  end
+
+  test "ranking player names use game-card link styling (default text until hover)", %{conn: conn} do
+    sfx = System.unique_integer([:positive])
+    leaderboard = RecordsFixtures.leaderboard_fixture(%{year: 2026})
+    game = record_tagged_game(leaderboard, ~U[2026-04-01 19:00:00Z], "link#{sfx}")
+
+    alpha_id = Enum.find(game.scores, &(&1.player.discord_id == "link#{sfx}-alpha")).player_id
+    selector = "#leaderboard-#{leaderboard.id}-4-player-#{alpha_id}"
+
+    {:ok, view, _html} = live(conn, ~p"/leaderboards/#{Recase.to_kebab(leaderboard.name)}")
+
+    assert has_element?(view, selector)
+    refute has_element?(view, "#{selector}.text-primary")
+
+    class =
+      view
+      |> element(selector)
+      |> render()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.attribute("class")
+      |> List.first()
+
+    assert class == "link link-hover no-underline hover:underline hover:text-primary"
+  end
+
+  test "avg per hanchan moves to a tooltip on Total and rating tooltip shows change since Jan 1",
+       %{conn: conn} do
+    sfx = System.unique_integer([:positive])
+    prefix = "yr#{sfx}"
+
+    lb25 = RecordsFixtures.leaderboard_fixture(%{year: 2025})
+    lb26 = RecordsFixtures.leaderboard_fixture(%{year: 2026})
+
+    tags = for name <- ~w(alpha beta gamma delta rookie), do: "#{prefix}-#{name}"
+
+    # 2025 games establish alpha's rating entering 2026
+    {:ok, _g25a} =
+      Records.record_game(lb25, %{
+        played_at: ~U[2025-12-15 19:00:00Z],
+        rounds: 2,
+        scores: [
+          score(Enum.at(tags, 0), 1, :east, 40_000, 1200),
+          score(Enum.at(tags, 1), 2, :south, 30_000, -200),
+          score(Enum.at(tags, 2), 3, :west, 22_000, -300),
+          score(Enum.at(tags, 3), 4, :north, 18_000, -700)
+        ]
+      })
+
+    {:ok, g25b} =
+      Records.record_game(lb25, %{
+        played_at: ~U[2025-12-28 19:00:00Z],
+        rounds: 2,
+        scores: [
+          score(Enum.at(tags, 1), 1, :east, 38_000, 900),
+          score(Enum.at(tags, 0), 2, :south, 31_000, 100),
+          score(Enum.at(tags, 2), 3, :west, 24_000, -100),
+          score(Enum.at(tags, 3), 4, :north, 17_000, -900)
+        ]
+      })
+
+    # 2026 games on lb26: rookie joins in 2026 (no pre-2026 rating)
+    {:ok, g26a} =
+      Records.record_game(lb26, %{
+        played_at: ~U[2026-02-10 19:00:00Z],
+        rounds: 1,
+        scores: [
+          score(Enum.at(tags, 0), 1, :east, 43_000, 800),
+          score(Enum.at(tags, 1), 2, :south, 31_000, 100),
+          score(Enum.at(tags, 2), 3, :west, 21_000, -200),
+          score(Enum.at(tags, 3), 4, :north, 15_000, -700)
+        ]
+      })
+
+    {:ok, g26b} =
+      Records.record_game(lb26, %{
+        played_at: ~U[2026-03-05 19:00:00Z],
+        rounds: 1,
+        scores: [
+          score(Enum.at(tags, 1), 1, :east, 39_000, 600),
+          score(Enum.at(tags, 2), 2, :south, 30_000, 200),
+          score(Enum.at(tags, 0), 3, :west, 26_000, -100),
+          score(Enum.at(tags, 4), 4, :north, 15_000, -100)
+        ]
+      })
+
+    # a later game on a different 2026 board must not change lb26's shown rating
+    other_lb = RecordsFixtures.leaderboard_fixture(%{year: 2026})
+    record_tagged_game(other_lb, ~U[2026-03-20 19:00:00Z], "other#{sfx}")
+
+    alpha_id = Enum.find(g26a.scores, &(&1.player.discord_id == Enum.at(tags, 0))).player_id
+    rookie_id = Enum.find(g26b.scores, &(&1.player.discord_id == Enum.at(tags, 4))).player_id
+
+    dec28_score = Enum.find(g25b.scores, &(&1.player_id == alpha_id))
+    last_on_lb26 = Enum.find(g26b.scores, &(&1.player_id == alpha_id))
+
+    expected_points =
+      Ratings.ordinal_points({last_on_lb26.skill_mu, last_on_lb26.skill_sigma}) -
+        Ratings.ordinal_points({dec28_score.skill_mu, dec28_score.skill_sigma})
+
+    expected_rating_title = display_skill_delta(expected_points)
+
+    {:ok, view, _html} = live(conn, ~p"/leaderboards/#{Recase.to_kebab(lb26.name)}")
+
+    # no separate Avg column header
+    refute has_element?(view, "#leaderboard-#{lb26.id}-4 thead th", "Avg")
+
+    # alpha total on lb26 = (80.0 - 10.0) = 70.0 over 1.0 hanchan -> +70.0 / hanchan
+    total_sel = "#leaderboard-#{lb26.id}-4-total-#{alpha_id}"
+    assert has_element?(view, total_sel)
+    assert has_element?(view, "#{total_sel}[title='+70.0 / hanchan']")
+    assert has_element?(view, "#{total_sel}.decoration-dotted")
+
+    rating_sel = "#leaderboard-#{lb26.id}-4-rating-#{alpha_id}"
+    assert has_element?(view, "#{rating_sel}[title='#{expected_rating_title}']")
+    assert has_element?(view, "#{rating_sel}.decoration-dotted")
+
+    # rookie debuted this year -> no baseline rating last year -> no tooltip or underline
+    rookie_sel = "#leaderboard-#{lb26.id}-4-rating-#{rookie_id}"
+    refute has_element?(view, "#{rookie_sel}[title]")
+    refute has_element?(view, "#{rookie_sel}.decoration-dotted")
+  end
+
+  defp record_tagged_game(leaderboard, played_at, prefix) do
+    {:ok, game} =
+      Records.record_game(leaderboard, %{
+        played_at: played_at,
+        rounds: 2,
+        scores: [
+          score("#{prefix}-alpha", 1, :east, 40_000),
+          score("#{prefix}-beta", 2, :south, 30_000),
+          score("#{prefix}-gamma", 3, :west, 22_000),
+          score("#{prefix}-delta", 4, :north, 18_000)
+        ]
+      })
+
+    game
   end
 end

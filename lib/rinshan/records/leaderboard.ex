@@ -23,7 +23,7 @@ defmodule Rinshan.Records.Leaderboard do
   end
 
   defmodule PlayerRanking do
-    defstruct [:id, :player, :rank, :rating, score: 0, hanchan: 0]
+    defstruct [:id, :player, :rank, :rating, :rating_delta, score: 0, hanchan: 0]
   end
 
   defmodule Query do

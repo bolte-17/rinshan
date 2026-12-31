@@ -3,6 +3,8 @@ defmodule RinshanWeb.GameLive.Components do
   alias Rinshan.Records.{Game, Ratings}
 
   attr :game, Game
+  attr :highlight_player_id, :integer, default: nil
+  attr :show_leaderboard, :boolean, default: false
 
   def game_card(assigns) do
     assigns =
@@ -11,9 +13,20 @@ defmodule RinshanWeb.GameLive.Components do
     ~H"""
     <div class="card card-sm">
       <div class="card-body">
-        <div class="card-title flex gap-0 flex-col-reverse sm:flex-row justify-between">
-          <span>{"#{display_game_mode(@game)}"}</span>
-          <.timestamp datetime={@game.played_at |> DateTime.shift_zone!("America/New_York")} />
+        <div class="card-title flex gap-2 flex-col-reverse sm:flex-row sm:items-center justify-between">
+          <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+            <span>{display_game_mode(@game)}</span>
+            <.link
+              :if={@show_leaderboard and @game.leaderboard}
+              navigate={~p"/leaderboards/#{Recase.to_kebab(@game.leaderboard.name)}"}
+              class="link link-hover text-primary text-xs font-normal no-underline hover:underline"
+            >
+              {@game.leaderboard.name}
+            </.link>
+          </div>
+          <span class="text-xs font-normal text-base-content/60">
+            <.timestamp datetime={@game.played_at |> DateTime.shift_zone!("America/New_York")} />
+          </span>
         </div>
         <div class="grid sm:grid-cols-2 sm:grid-rows-2 sm:grid-flow-col justify-center-safe gap-2">
           <div
@@ -21,11 +34,25 @@ defmodule RinshanWeb.GameLive.Components do
               {score, idx} <-
                 @game.scores |> Enum.sort_by(& &1.points, :desc) |> Enum.with_index(1)
             }
-            class="flex px-2 gap-2 rounded-lg bg-gray-200/50 w-64 sm:w-auto"
+            id={"game-#{@game.id}-player-#{score.player_id}"}
+            class={[
+              "flex px-2 py-0.5 gap-2 rounded-lg w-64 sm:w-auto items-center",
+              highlighted?(score, @highlight_player_id) &&
+                "bg-primary/15 ring-1 ring-inset ring-primary/40",
+              !highlighted?(score, @highlight_player_id) && "bg-gray-200/50"
+            ]}
           >
-            <span class="w-6">{ordinal(idx)}</span>
+            <span class="w-6 shrink-0">{ordinal(idx)}</span>
             <span class="truncate">
-              {score.player.name}
+              <.link
+                navigate={~p"/players/#{score.player.id}"}
+                class={[
+                  "link link-hover no-underline hover:underline hover:text-primary",
+                  highlighted?(score, @highlight_player_id) && "font-semibold"
+                ]}
+              >
+                {score.player.name}
+              </.link>
               <%= if skill = Map.get(@skill_changes, score.player_id) do %>
                 <span class="text-base-content/60">({display_skill(skill.rating)})</span>
                 <span :if={skill.delta} class={skill_delta_class(skill.delta)}>
@@ -33,13 +60,17 @@ defmodule RinshanWeb.GameLive.Components do
                 </span>
               <% end %>
             </span>
-            <span class="flex-grow text-right">{score.points}</span>
-            <span class="w-8 text-right">{score.plus_minus_tenths / 10.0}</span>
+            <span class="flex-grow text-right tabular-nums">{score.points}</span>
+            <span class="w-8 shrink-0 text-right tabular-nums">{score.plus_minus_tenths / 10.0}</span>
           </div>
         </div>
       </div>
     </div>
     """
+  end
+
+  defp highlighted?(score, highlight_player_id) do
+    not is_nil(highlight_player_id) and score.player_id == highlight_player_id
   end
 
   defp skill_delta_class(delta) when delta > 0, do: "text-success"

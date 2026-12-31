@@ -368,6 +368,34 @@ defmodule Rinshan.Records.Ratings do
   end
 
   @doc """
+  Latest rated `{mu, sigma}` for each player strictly before `cutoff` at
+  `player_count`, walking the global per-table-size rating chain.
+
+  Players with no rated games before `cutoff` are omitted from the map.
+  """
+  @spec ratings_before([pos_integer()], player_count(), DateTime.t()) :: %{
+          pos_integer() => rating()
+        }
+  def ratings_before(player_ids, player_count, %DateTime{} = cutoff)
+      when player_count in @player_counts do
+    from(s in Score,
+      join: g in assoc(s, :game),
+      where:
+        s.player_id in ^player_ids and g.player_count == ^player_count and g.played_at < ^cutoff,
+      order_by: [asc: s.player_id, desc: g.played_at, desc: g.id, desc: s.id],
+      select: {s.player_id, s.skill_mu, s.skill_sigma}
+    )
+    |> Repo.all()
+    |> Enum.reduce(%{}, fn
+      {player_id, mu, sigma}, acc when is_float(mu) and is_float(sigma) ->
+        Map.put_new(acc, player_id, {mu, sigma})
+
+      _row, acc ->
+        acc
+    end)
+  end
+
+  @doc """
   An ordinal rating scaled to ELO-like integers (`mu - 3 sigma`, times
   one hundred, rounded), the display convention carried over from the
   prototype.

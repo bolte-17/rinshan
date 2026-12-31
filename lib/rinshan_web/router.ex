@@ -22,6 +22,8 @@ defmodule RinshanWeb.Router do
     live "/leaderboards", LeaderboardLive.Index, :index
     live "/leaderboards/:leaderboard_slug", LeaderboardLive.Index, :index
 
+    live "/players/:id", PlayerLive.Show, :show
+
     for route <- RinshanWeb.StaticPages.routes() do
       get "/#{route}", PageController, :static_page,
         as: route,

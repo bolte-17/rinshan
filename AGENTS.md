@@ -44,7 +44,10 @@ custom classes must fully style the input
 - Implement **subtle micro-interactions** (e.g., button hover effects, and smooth transitions)
 - Ensure **clean typography, spacing, and layout balance** for a refined, premium look
 - Focus on **delightful details** like hover effects, loading states, and smooth page transitions
-
+- **Let the data speak; do not narrate the UI.** Do not add muted descriptive subtitles, taglines, or explainer `<p>` lines under page titles, section headings, or cards (e.g., "Ratings are tracked separately for 4-player and 3-player games", "Global rating across all boards", "Most recent games, oldest to newest"). A clear heading or label is enough.
+- **Never repeat in prose what the UI already shows.** Information conveyed by tabs, toggle buttons, axis labels, column headers, units, or legends belongs in those elements — not restated in a caption underneath.
+- **Skip decorative filler chrome.** Avoid placeholder avatars/monograms, decorative icons next to every heading, and badges that carry no extra information.
+- **Explain only what is genuinely non-obvious, and only once.** Domain rules that cannot be inferred from the screen (e.g., a star marking `1st place with >= 2x target`) belong in a compact chart legend, tooltip, or info icon — not a subtitle under every section. If removing a sentence loses zero information, delete it.
 
 <!-- usage-rules-start -->
 
