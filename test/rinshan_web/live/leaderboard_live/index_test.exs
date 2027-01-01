@@ -327,6 +327,68 @@ defmodule RinshanWeb.LeaderboardLive.IndexTest do
     assert meta_content(html, "meta[property='og:description']") == nil
   end
 
+  test "bare /leaderboards redirects to the newest board with data, club first", %{conn: conn} do
+    sfx = System.unique_integer([:positive])
+
+    _empty27 =
+      RecordsFixtures.leaderboard_fixture(%{name: "Bare 2027 #{sfx}", year: 2027, type: :club})
+
+    club26 =
+      RecordsFixtures.leaderboard_fixture(%{
+        name: "Bare Club 2026 #{sfx}",
+        year: 2026,
+        type: :club
+      })
+
+    _friendly26 =
+      RecordsFixtures.leaderboard_fixture(%{
+        name: "Bare Friendly 2026 #{sfx}",
+        year: 2026,
+        type: :friendly
+      })
+
+    _club25 =
+      RecordsFixtures.leaderboard_fixture(%{
+        name: "Bare Club 2025 #{sfx}",
+        year: 2025,
+        type: :club
+      })
+
+    # only club26 has games; it must win over the newer-but-empty and the
+    # same-year friendly
+    record_game(club26, ~U[2026-04-01 19:00:00Z])
+
+    assert {:error, {:redirect, %{to: to}}} = live(conn, ~p"/leaderboards")
+    assert to == ~p"/leaderboards/#{Recase.to_kebab(club26.name)}"
+
+    {:ok, _view, html} = live(conn, to)
+    assert html =~ Recase.to_kebab(club26.name)
+  end
+
+  test "bare /leaderboards renders the default board when nothing has data", %{conn: conn} do
+    sfx = System.unique_integer([:positive])
+
+    _friendly =
+      RecordsFixtures.leaderboard_fixture(%{
+        name: "Idle Friendly 2026 #{sfx}",
+        year: 2026,
+        type: :friendly
+      })
+
+    club =
+      RecordsFixtures.leaderboard_fixture(%{
+        name: "Idle Club 2026 #{sfx}",
+        year: 2026,
+        type: :club
+      })
+
+    {:ok, _view, html} = live(conn, ~p"/leaderboards")
+
+    # no redirect: renders the newest board (club preferred), empty rankings
+    assert meta_content(html, "meta[property='og:title']") == "#{club.name} Leaderboard"
+    assert meta_content(html, "meta[property='og:description']") == nil
+  end
+
   defp meta_content(html, selector) do
     html
     |> LazyHTML.from_fragment()

@@ -59,25 +59,32 @@ defmodule RinshanWeb.LeaderboardLive.Index do
 
   @impl true
   def handle_params(unsigned_params, _uri, %{assigns: %{leaderboards: leaderboards}} = socket) do
-    leaderboard =
-      leaderboards
-      |> Enum.find(hd(leaderboards), &(slug(&1) == unsigned_params["leaderboard_slug"]))
+    active =
+      if is_nil(unsigned_params["leaderboard_slug"]), do: Records.latest_active_leaderboard()
 
-    yonma = Records.get_leaderboard_rankings(leaderboard, 4)
-    sanma = Records.get_leaderboard_rankings(leaderboard, 3)
+    if active do
+      {:noreply, redirect(socket, to: ~p"/leaderboards/#{slug(active)}")}
+    else
+      leaderboard =
+        leaderboards
+        |> Enum.find(hd(leaderboards), &(slug(&1) == unsigned_params["leaderboard_slug"]))
 
-    socket
-    |> assign(
-      leaderboard: leaderboard,
-      meta_tags: build_meta_tags(leaderboard, yonma, sanma)
-    )
-    |> stream(:yonma, yonma)
-    |> stream(:sanma, sanma)
-    |> stream(
-      :recent_games,
-      Records.get_leaderboard_games(leaderboard)
-    )
-    |> noreply
+      yonma = Records.get_leaderboard_rankings(leaderboard, 4)
+      sanma = Records.get_leaderboard_rankings(leaderboard, 3)
+
+      socket
+      |> assign(
+        leaderboard: leaderboard,
+        meta_tags: build_meta_tags(leaderboard, yonma, sanma)
+      )
+      |> stream(:yonma, yonma)
+      |> stream(:sanma, sanma)
+      |> stream(
+        :recent_games,
+        Records.get_leaderboard_games(leaderboard)
+      )
+      |> noreply
+    end
   end
 
   @top_players 5

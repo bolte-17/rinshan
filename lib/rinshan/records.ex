@@ -363,6 +363,21 @@ defmodule Rinshan.Records do
   end
 
   @doc """
+  The most recent leaderboard that has at least one game recorded (newest
+  `year` first, club before friendly before tournament), or `nil` when no
+  board has data yet.
+  """
+  def latest_active_leaderboard do
+    Repo.one(
+      from l in Leaderboard,
+        join: g in assoc(l, :games),
+        distinct: true,
+        order_by: [desc: l.year, asc: l.type],
+        limit: 1
+    )
+  end
+
+  @doc """
   Gets a single leaderboard.
 
   Raises `Ecto.NoResultsError` if the Leaderboard does not exist.
