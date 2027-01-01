@@ -22,6 +22,17 @@ defmodule Rinshan.Records.Sheets.ImportWorkerTest do
     |> Repo.insert!()
   end
 
+  @doc "Stand-in auth MFA: token fetch fails fast, exercising per-board containment."
+  def bogus_token, do: {:error, :no_credentials_in_test}
+
+  defp restore_token_generator(:unset) do
+    Application.delete_env(:elixir_google_spreadsheets, :token_generator)
+  end
+
+  defp restore_token_generator(value) do
+    Application.put_env(:elixir_google_spreadsheets, :token_generator, value)
+  end
+
   describe "completed_this_cycle?/1" do
     test "marks runs since the last 6pm Eastern as done" do
       # now = Jul 4 02:00Z = Jul 3 22:00 EDT -> boundary Jul 3 18:00 EDT (22:00Z)
@@ -101,20 +112,42 @@ defmodule Rinshan.Records.Sheets.ImportWorkerTest do
       refute Map.has_key?(result, :skipped)
     end
 
-    test "unreachable sheets degrade to a clean run, not a retry" do
+    test "missing service-account credentials cancel the job with a pointer" do
       RecordsFixtures.leaderboard_fixture(%{
         name: "Club 2026",
         year: 2026,
         sheets_id: "unreachable"
       })
 
-      # no GSS auth exists in the test environment; failures are contained
-      # per board inside sync_all, so the job must still report success
-      assert {:ok, result} = perform_job(ImportWorker, %{})
-      assert result.players_created == 0
+      # the test env configures no GSS auth: a board waiting on Sheets must
+      # surface as a cancelled job pointing at the secret, not an empty success
+      assert {:cancel, reason} = perform_job(ImportWorker, %{})
+      assert reason =~ "GOOGLE_SERVICE_ACCOUNT_JSON"
+      assert reason =~ "docs/secrets.md"
 
       assert Repo.aggregate(Game, :count) == 0
       assert Records.list_leaderboards() |> length() == 1
+    end
+
+    test "configured GSS degrades per-board read failures to a clean run" do
+      RecordsFixtures.leaderboard_fixture(%{
+        name: "Club 2026",
+        year: 2026,
+        sheets_id: "unreachable"
+      })
+
+      previous = Application.get_env(:elixir_google_spreadsheets, :token_generator, :unset)
+      on_exit(fn -> restore_token_generator(previous) end)
+
+      Application.put_env(
+        :elixir_google_spreadsheets,
+        :token_generator,
+        {__MODULE__, :bogus_token, []}
+      )
+
+      assert {:ok, result} = perform_job(ImportWorker, %{})
+      assert result.players_created == 0
+      assert Repo.aggregate(Game, :count) == 0
     end
   end
 

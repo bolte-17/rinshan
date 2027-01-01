@@ -72,6 +72,3 @@ config :phoenix_live_view,
   debug_attributes: true,
   # Enable helpful, but potentially expensive runtime checks
   enable_expensive_runtime_checks: true
-
-config :elixir_google_spreadsheets,
-  json: "./config/google_api_keys/service_account.json" |> File.read!()

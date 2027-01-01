@@ -24,6 +24,25 @@ if token = System.get_env("RINSHAN_API_TOKEN") do
   config :rinshan, :api_auth, token: token
 end
 
+# Google Sheets credentials: GOOGLE_SERVICE_ACCOUNT_JSON (the Fly secret in
+# prod) takes priority; dev additionally falls back to a gitignored key file.
+# With neither, GSS boots unconfigured and ImportWorker cancels jobs with a
+# pointer instead of reporting empty successes.
+if config_env() in [:dev, :prod] do
+  dev_key_file = Path.expand("google_api_keys/service_account.json", __DIR__)
+
+  cond do
+    json = System.get_env("GOOGLE_SERVICE_ACCOUNT_JSON") ->
+      config :elixir_google_spreadsheets, json: json
+
+    config_env() == :dev and File.exists?(dev_key_file) ->
+      config :elixir_google_spreadsheets, json: File.read!(dev_key_file)
+
+    true ->
+      :ok
+  end
+end
+
 config :rinshan, RinshanWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
@@ -45,10 +64,6 @@ if config_env() == :dev do
 end
 
 if config_env() == :prod do
-  if gss_json = System.get_env("GOOGLE_SERVICE_ACCOUNT_JSON") do
-    config :elixir_google_spreadsheets, json: gss_json
-  end
-
   database_url =
     System.get_env("DATABASE_URL") ||
       raise """

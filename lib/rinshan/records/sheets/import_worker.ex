@@ -16,6 +16,13 @@ defmodule Rinshan.Records.Sheets.ImportWorker do
   The guard reads `oban_jobs` itself — completed rows survive 7 days under
   the pruner config, so no extra state table is needed.
 
+  Before anything runs, jobs **cancel** (rather than complete) when any
+  leaderboard references Sheets but GSS has no service-account credentials —
+  a misconfigured deploy surfaces as a cancelled job pointing at
+  `docs/secrets.md`, never as a clean-looking run that imported nothing.
+  Cancels don't trip the cycle gate, so the next tick retries once
+  credentials exist.
+
   `Rinshan.Records.Sheets.ImportBootTick` additionally enqueues one
   gated tick on every application boot, so waking the scale-to-zero
   server imports without waiting for a cron boundary.
@@ -35,11 +42,18 @@ defmodule Rinshan.Records.Sheets.ImportWorker do
 
   alias Oban.Job
   alias Rinshan.Repo
+  alias Rinshan.Records.Leaderboard
   alias Rinshan.Records.Sheets.Import
 
   @timezone "America/New_York"
   @worker Enum.join(Module.split(__MODULE__), ".")
   @tick_coalesce_seconds 60
+
+  @missing_credentials """
+  Google Sheets credentials are not configured: set the GOOGLE_SERVICE_ACCOUNT_JSON \
+  environment variable, or (in dev) create config/google_api_keys/service_account.json \
+  — see docs/secrets.md\
+  """
 
   @doc """
   Enqueues a gated import tick (skips if the current cycle's run already
@@ -67,22 +81,35 @@ defmodule Rinshan.Records.Sheets.ImportWorker do
 
   @impl true
   def perform(%Oban.Job{args: args}) do
-    if Map.get(args, "gated") && completed_this_cycle?() do
-      {:ok, %{skipped: :already_imported_this_cycle}}
-    else
-      summary = Import.sync_all([])
-      Logger.info("[Sheets.Import] run complete: #{summarize(summary)}")
+    cond do
+      sheets_pending?() && !gss_configured?() ->
+        Logger.error("[Sheets.Import] #{@missing_credentials}")
+        {:cancel, @missing_credentials}
 
-      {:ok,
-       %{
-         players_created: summary.players.players_created,
-         players_updated: summary.players.players_updated,
-         games_inserted: board_sum(summary, :games_inserted),
-         games_failed: board_sum(summary, :games_failed),
-         rating_refreshes: summary.rating_refreshes
-       }}
+      Map.get(args, "gated") && completed_this_cycle?() ->
+        {:ok, %{skipped: :already_imported_this_cycle}}
+
+      true ->
+        summary = Import.sync_all([])
+        Logger.info("[Sheets.Import] run complete: #{summarize(summary)}")
+
+        {:ok,
+         %{
+           players_created: summary.players.players_created,
+           players_updated: summary.players.players_updated,
+           games_inserted: board_sum(summary, :games_inserted),
+           games_failed: board_sum(summary, :games_failed),
+           rating_refreshes: summary.rating_refreshes
+         }}
     end
   end
+
+  defp sheets_pending? do
+    Repo.exists?(from(l in Leaderboard, where: not is_nil(l.sheets_id)))
+  end
+
+  # Mirrors GSS's own auth resolution (:token_generator, :goth, :source, :json).
+  defp gss_configured?, do: GSS.Auth.configured?()
 
   @doc """
   Whether a completed `ImportWorker` job finished within the current
