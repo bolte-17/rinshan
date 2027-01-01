@@ -170,3 +170,8 @@ The predecessor of this app is a Jekyll static site: live at
 <https://qcriichi.com>, repo `github.com/Queen-City-Riichi/qcriichi.com`.
 
 Last synced 2026-12-31 @ old-repo 52988f0
+
+Leaderboards are an intentional divergence: the old site shows yonma and sanma
+side by side only because it embeds the Sheets, whereas this app uses a
+page-level size toggle plus a show-all control. Don't "restore parity" by
+reintroducing the paired layout or a provisional-rating marker.
