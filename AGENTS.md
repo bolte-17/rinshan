@@ -1,3 +1,5 @@
+# Repository Guidelines
+
 This is a web application written using the Phoenix web framework.
 
 ## Project rules
@@ -5,7 +7,7 @@ This is a web application written using the Phoenix web framework.
 Queen City Riichi's records site. Invariants that are easy to break by accident:
 
 - **Never render, log, or embed a player's `discord_id`, `discord_uid`, or
-  `paid_through`.** Public pages show `player.name` only. The only exceptions to this are a player viewing their _own_ information, or specific admin-only management tools.
+  `paid_through`.** Public pages show `player.name` only. The only exceptions to this are a player viewing their *own* information, or specific admin-only management tools.
 - **Game data flows one direction: sheets → database.** Imports are trusted
   as-is unless plainly invalid, and nothing writes back to the sheet. Once a
   row is in, **the database is the source of truth** -- re-imports must not
@@ -20,6 +22,15 @@ Queen City Riichi's records site. Invariants that are easy to break by accident:
 - `docs/dev-notes.md` holds non-obvious decisions, known limits, and open TODOs.
   Read it before touching ratings, scoring, the Sheets importer, or Oban jobs,
   and update it when a change invalidates an entry rather than letting it drift.
+- **Markdown lint rules live in `.markdownlint.jsonc`** (repo root and
+  `priv/static_pages/`), never in editor settings, which silently override them.
+  Style rules stay `consistent`, so fix the warning file rather than disabling
+  the rule.
+- **When the user reports editor warnings or errors, ask for the `@diagnostics`
+  reference** (or a paste) instead of reconstructing them by hand. LSP output is
+  not reproducible from the shell, and both the markdownlint and ElixirLS servers
+  cache state -- see "Stale language-server state" in `docs/dev-notes.md` before
+  concluding a fix did not work.
 
 ## Project guidelines
 
@@ -128,7 +139,7 @@ custom classes must fully style the input
       ref = Process.monitor(pid)
       assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
 
-   - Instead of sleeping to synchronize before the next call, **always** use `_ = :sys.get_state/1` to ensure the process has handled prior messages
+  - Instead of sleeping to synchronize before the next call, **always** use `_ = :sys.get_state/1` to ensure the process has handled prior messages
 <!-- phoenix:elixir-end -->
 
 <!-- phoenix:phoenix-start -->

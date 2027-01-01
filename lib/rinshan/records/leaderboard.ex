@@ -2,6 +2,8 @@ defmodule Rinshan.Records.Leaderboard do
   use Ecto.Schema
   import Ecto.Changeset
 
+  @type t :: %__MODULE__{}
+
   schema "leaderboards" do
     field :name, :string
     field :sheets_id, :string

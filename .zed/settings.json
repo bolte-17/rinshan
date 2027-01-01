@@ -2,13 +2,4 @@
 //
 // For a full list of overridable settings, and general information on folder-specific settings,
 // see the documentation: https://zed.dev/docs/configuring-zed#settings-files
-{
-  "lsp": {
-    "markdownlint": {
-      "settings": {
-        "MD033": false,
-        "MD041": { "level": "warning" }
-      }
-    }
-  }
-}
+{}

@@ -14,5 +14,6 @@ Values live in the write-only secret stores below, never in the repository.
 | `FLY_API_TOKEN` | GitHub repository secret | Fly token used by the "Fly Deploy" workflow |
 
 ## Local Secrets
+
 `GOOGLE_SERVICE_ACCOUNT_JSON` or a local config/google_api_keys/service_account.json file is needed to run imports from google sheets.
 `DISCORD_CLIENT_ID` is provided in mise.toml and is OK to check in, `DISCORD_CLIENT_SECRET` should be provided similarly in a gitignored mise.local.toml and should never be in the repository.

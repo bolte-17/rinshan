@@ -1,0 +1,7 @@
+{
+  // Only the closest config file is used, so inherit the repo-wide rules.
+  "extends": "../../.markdownlint.jsonc",
+
+  // single-h1: pages carry section headings after the title
+  "MD025": false
+}

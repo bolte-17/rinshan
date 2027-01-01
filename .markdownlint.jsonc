@@ -1,0 +1,16 @@
+{
+  // Repo-wide markdownlint policy. Subdirectory configs pull this in via
+  // "extends" (see priv/static_pages/.markdownlint.jsonc).
+
+  // line-length
+  "MD013": false,
+
+  // no-inline-html
+  "MD033": false,
+
+  // descriptive-link-text
+  "MD059": false,
+
+  // first-line-heading (warning rather than error)
+  "MD041": { "severity": "warning" }
+}

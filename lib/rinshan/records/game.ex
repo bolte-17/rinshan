@@ -3,6 +3,8 @@ defmodule Rinshan.Records.Game do
   import Ecto.Changeset
   alias Rinshan.Records.{Score, Player, Leaderboard}
 
+  @type t :: %__MODULE__{}
+
   schema "games" do
     field :player_count, :integer
     field :rounds, :integer

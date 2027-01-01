@@ -9,6 +9,7 @@ defmodule Rinshan.Records.Ruleset do
 
   @type version :: :qcr_2025 | :qcr_2026 | :qcr_2027 | :wrc_2025
   @type key :: version() | :mjs
+  @type t :: %__MODULE__{}
 
   defstruct [
     :version,

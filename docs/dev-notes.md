@@ -25,26 +25,26 @@ pattern demands it.
 
 Deliberate compromises and known limits:
 
-* **Ties are head-bump broken for rating purposes** (`finish_order/1`), even
+- **Ties are head-bump broken for rating purposes** (`finish_order/1`), even
   in split-uma games, because the Elixir `openskill` port (1.0.1) has no tie
   support: `PlackettLuce.rate/2` ignores its options and ranks purely by
   list position. If tie-correct math is ever wanted, it must be ported (the
   Python/JS references support explicit `ranks` with duplicates).
-* `openskill` 1.0.1 is a port of an older JS release - do **not** cross-check
+- `openskill` 1.0.1 is a port of an older JS release - do **not** cross-check
   numbers against current openskill.me calculators; internal consistency is
   all that is promised.
-* The rating fast path (inline stamp in `record_game`) races on simultaneous
+- The rating fast path (inline stamp in `record_game`) races on simultaneous
   same-player_count inserts by design; the cascade refresh job is the convergence
   mechanism (idempotent, writes only changed rows).
-* Backfill/re-pair after manual DB edits with `mix rinshan.refresh_ratings`.
+- Backfill/re-pair after manual DB edits with `mix rinshan.refresh_ratings`.
   The boundary-seeded refresh assumes older rows are rated and unchanged; the
   unrated-history precheck falls back to full refresh when that is violated.
-* The leaderboard table's Rating column is **board-frozen** (`current_ratings/3`
+- The leaderboard table's Rating column is **board-frozen** (`current_ratings/3`
   with `leaderboard_id:`): each player's value as of their last game on that
   leaderboard, not their global latest - season pages stay stable as the
   overall ratings move on. Game-card deltas always reflect the rating
   history at that point in time.
-* Ratings display has **no provisional/uncertainty marker** (the old `?` suffix
+- Ratings display has **no provisional/uncertainty marker** (the old `?` suffix
   for sigma > 7.5 was removed 2027-01). In a small pool sigma only tightens
   against already-settled opponents: one-game debuts stamp ~8.2 and even a
   176-game regular measured 8.26, so any threshold flags most of a board or
@@ -70,6 +70,82 @@ Deliberate compromises and known limits:
   `generate_build_requirements`. `fly-deploy.yml` is the only deploy path.
   **Revisit if** the build stops needing repo-local secrets -- until then
   don't re-enable it in the Fly dashboard.
+- **`erl -eval` writes `erl_crash.dump` into the working directory** when the
+  expression raises (8 MB of noise, gitignored but confusing). Prefer
+  `mix run -e` / a scratch `.exs` under `/tmp`.
+
+## Stale language-server state
+
+Both lint/analyze servers here cache state, so they will happily report against
+code that no longer exists. Check this before believing a fix failed:
+
+- **ElixirLS** republishes Dialyzer warnings only after it recompiles. Compare
+  mtimes: `.elixir_ls/build/test/lib/rinshan/ebin/Elixir.<Module>.beam` and
+  `.elixir_ls/iplt-*` against the source. The tell-tale is a message describing
+  the previous revision while the anchor line (a comment, `@doc false`) exists
+  only in the new one -- the offset came from the old beam. Save the file or
+  restart the language server; wipe the `iplt-*` file if it sticks.
+- **markdownlint-lsp** resolves settings and config at startup and ignores later
+  edits to `.zed/settings.json` or config files. Restart it.
+- Same failure mode, same tell: the reported lines no longer match the buffer.
+
+## Static analysis coverage (Elixir 1.20 vs Dialyzer)
+
+Measured on Elixir 1.20.5 with a scratch project, since it decides what to fix
+where:
+
+- Elixir's own type system runs during `mix compile`, so `mix precommit` already
+  gates it. It catches incompatible arguments to spec'd/inferred functions,
+  clauses that can never match, and unused private clauses.
+- It reports **nothing** for a `@spec` naming a type another module never
+  defines: `Other.Missing.t()` and a struct without `@type t` both compile clean
+  (only unknown *local* types are a hard error). That single class was 18 of the
+  20 Dialyzer warnings in this repo.
+- No PLT is needed for that class: walk `Code.Typespec.fetch_specs/1`,
+  `fetch_types/1` and `fetch_callbacks/1` for
+  `{:remote_type, _, [mod, name, args]}` nodes and check each against the target
+  module's defined `{name, arity}` pairs (about 2 seconds for this project).
+- Dialyzer still earns its keep on cross-module reasoning -- it is what surfaced
+  the bogus `spreadsheet_data` contract the compiler let through. **Revisit if**
+  Elixir starts validating remote types: then Dialyzer's remaining value here is
+  the whole-program callgraph, and `:dialyxir` belongs in CI rather than precommit
+  (cold PLT builds cost minutes).
+
+## Markdown lint
+
+Policy lives in `.markdownlint.jsonc` at the repo root (plus
+`priv/static_pages/.markdownlint.jsonc`), not in editor config: the markdownlint
+language servers, `markdownlint-cli2`, and CI all read those files, whereas
+Zed/VS Code settings *override* them.
+
+- Directory nesting gives **replacement, not inheritance**: markdownlint applies
+  only the closest config file. Inheritance is explicit via `extends`, which
+  markdownlint resolves when it reads a config file (`readConfig`), so it works
+  in Zed's language server and markdownlint-cli2 alike. The child's own keys win
+  over the inherited ones, paths are relative to the child file, and installed
+  presets can be named (e.g. `markdownlint/style/prettier`). Our
+  `priv/static_pages/.markdownlint.jsonc` extends the root file, so adding a
+  repo-wide opt-out there automatically covers site content too. **Revisit if** a
+  root rule seems ignored under `priv/static_pages/` -- the `extends` line was
+  probably dropped.
+- Style rules (`MD004` list markers, `MD049`/`MD050` emphasis, `MD005`/`MD007`
+  list indentation) are left on their default `consistent` behaviour, so a file
+  mixing `-`/`*` bullets or `*em*`/`_em_` warns. Fix the file instead of pinning
+  a style repo-wide.
+- `MD059` (descriptive link text) is off: published pages link with
+  "see [here]" and that copy is deliberate. **Revisit if** the site gets an
+  accessibility pass -- then re-enable it and rewrite the links instead.
+- There is no Node toolchain in this repo (no `package.json`, no `node` in
+  `mise.toml`/`.tool-versions`), by design: Tailwind, daisyUI and Heroicons all
+  arrive as Hex packages. So markdownlint is enforced through the editor's
+  language server, or in CI via `DavidAnson/markdownlint-cli2-action`, which
+  pins the markdownlint version. `npx -y markdownlint-cli2` works for a one-off
+  local check but needs a global Node, network access, and an unpinned version.
+  Build-directory `.md` copies must be excluded, e.g.
+  `npx markdownlint-cli2 "**/*.md" "#deps/**" "#_build/**" "#.elixir_ls/**" "#priv/static/**"`.
+  The `#.elixir_ls/**` ignore matters because that build directory holds copies
+  of the static pages whose `extends` target no longer resolves there, which
+  makes the CLI error out instead of linting.
 
 ## LiveViewTest / LazyHTML quirks
 
@@ -155,27 +231,41 @@ domain/cert on Fly:
   DB update): the Dec 31 fallback and per-season seed values are placeholders
   for that rule.
 
+## GSS's loose row type
+
+`elixir_google_spreadsheets` declares `@type spreadsheet_data :: [String.t()]`,
+although the Sheets API answers with one list *per row*. `Sheets.fetch_sheet/2`
+therefore passes the response through `Sheets.table_rows/1`, which re-narrows the
+shape and yields `{:error, {:unexpected_shape, term()}}` for anything else.
+Without that hop Dialyzer reports `column_keys/1` as breaking its contract and
+the old `with/else` catch-all as unreachable. `table_rows/1` is deliberately
+public with `@doc false`: as a `defp` Dialyzer checks its clauses against the
+type coming from its callers (so the `is_list/1` guard looks impossible and the
+`{:ok, _, _}` arm unreachable) and never consults its `@spec`. **Revisit if** the
+dependency ships a correct spec -- then `table_rows/1` can collapse back into a
+plain `{:ok, [headers | rows]}` pattern.
+
 ## Identity & permissions
 
-* Handle-based matching (Sheets import, submission API, Discord login) always
+- Handle-based matching (Sheets import, submission API, Discord login) always
   prefers `discord_uid`; a handle hit may only claim rows with
   `discord_uid IS NULL` and backfills the snowflake. Consequence: a player's
   first sign-in permanently pins their identity -- and club-admin rights hang
   off that too, so a snowflake-listed admin whose row predates backfill only
   gains powers after one login.
-* Club admins = a snowflake allowlist (`CLUB_ADMIN_DISCORD_UIDS` secret;
+- Club admins = a snowflake allowlist (`CLUB_ADMIN_DISCORD_UIDS` secret;
   empty grants nobody, real values never live in the repo, tests use
   synthetic 101/102). `Rinshan.Records.admin?/1` is the single choke point
   every management gate calls, so swapping the source (e.g. to a column)
   later is a one-function diff.
-* The Sheets import never writes `name` to existing rows -- it is set at
+- The Sheets import never writes `name` to existing rows -- it is set at
   creation, then belongs to the player (self-service rename; no history, no
   uniqueness checks: the snowflake is the identity, duplicate names are
   resolved socially).
-* Login persists only the player id in the session cookie; no Discord access
+- Login persists only the player id in the session cookie; no Discord access
   or refresh token is ever stored, and failed identity matches never create
   players.
-* Deferred: an `officer` role gating a web game-entry form.
+- Deferred: an `officer` role gating a web game-entry form.
 
 ## TODO: Compute/validate score totals when recording a game
 
@@ -216,17 +306,17 @@ uma-in-tenths? largest-remainder allocation?) before importing any such data.
 Manual pass over `scoring.ex` before it becomes the validation core for
 `record_game`/the API:
 
-* `uma_at/4` placement nullability was inherited from the old private
+- `uma_at/4` placement nullability was inherited from the old private
   `expected_uma` helper, not designed: the catch-all clause returns `nil`
   for genuine unknowns *and* silently swallows junk (`"2"` → `nil`, no
   error). Decide: (a) document nil-tolerant data-adapter semantics and add
   an explicit `nil` clause while raising on non-integer junk, or (b)
   require positive integers and make callers handle their own nils.
   Note the asymmetry vs the `player_count` guards, which raise.
-* Re-check that `review/4` result contracts (`nil` expectation => check
+- Re-check that `review/4` result contracts (`nil` expectation => check
   stands down) are what the strict API-validation pass will want; the
   importer deliberately never fails on discrepancies, the API should.
-* `order_results` collapses duplicate `player_key`s silently (last wins);
+- `order_results` collapses duplicate `player_key`s silently (last wins);
   fine for sheets (dups are rejected downstream by `record_game`) but
   worth a decision once `PerGame` lands.
 

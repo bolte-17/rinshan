@@ -2,6 +2,8 @@ defmodule Rinshan.Records.Score do
   use Ecto.Schema
   import Ecto.Changeset
 
+  @type t :: %__MODULE__{}
+
   schema "scores" do
     field :seat, Ecto.Enum, values: Rinshan.Records.Seat.all()
     field :points, :integer

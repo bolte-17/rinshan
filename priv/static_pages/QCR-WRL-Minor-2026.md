@@ -6,7 +6,7 @@ show_description: false
 navlink: 0
 ---
 
-![](https://res.cloudinary.com/djvg6ubiy/image/upload/v1774482330/Queen%20City%20Riichi/QCR_x_WRL_ysz3c7.png)
+![Queen City Riichi x WRL Minor tournament banner](https://res.cloudinary.com/djvg6ubiy/image/upload/v1774482330/Queen%20City%20Riichi/QCR_x_WRL_ysz3c7.png)
 
 # Post-Tournament Updates
 

@@ -28,15 +28,30 @@ defmodule Rinshan.Records.Sheets do
   @spec fetch_sheet(String.t(), String.t()) :: {:ok, [row()]} | {:error, term()}
   def fetch_sheet(sheets_id, tab) do
     with {:ok, pid} <- Spreadsheet.Supervisor.spreadsheet(sheets_id),
-         {:ok, [headers | rows]} <- Spreadsheet.fetch(pid, tab) do
+         {:ok, response} <- Spreadsheet.fetch(pid, tab),
+         {:ok, headers, rows} <- table_rows(response) do
       keys = column_keys(headers)
       {:ok, rows |> Enum.reject(&blank_row?/1) |> Enum.map(&Map.new(Enum.zip(keys, &1)))}
     else
-      {:ok, _} -> {:ok, []}
-      {:error, _} = error -> error
-      other -> {:error, other}
+      :empty -> {:ok, []}
+      {:error, reason} -> {:error, reason}
     end
   end
+
+  # GSS types a fetched grid as a flat `[String.t()]` (`spreadsheet_data`) even
+  # though the Sheets API answers with one list per row, so pin the real shape
+  # here rather than leaking the dep's loose contract into `column_keys/1`. This
+  # has to stay a public function with `@doc false`: Dialyzer analyses a `defp`
+  # using the caller's argument type, which would defeat the `term()` input.
+  @doc false
+  @spec table_rows(term()) ::
+          {:ok, [String.t() | nil], [[String.t() | nil]]} | :empty | {:error, term()}
+  def table_rows([headers | rows]) when is_list(headers) do
+    if Enum.all?(rows, &is_list/1), do: {:ok, headers, rows}, else: {:error, :unexpected_shape}
+  end
+
+  def table_rows([]), do: :empty
+  def table_rows(other), do: {:error, {:unexpected_shape, other}}
 
   @doc """
   Snake-cases header names into map keys, disambiguating repeats with
