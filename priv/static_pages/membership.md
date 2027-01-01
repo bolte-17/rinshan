@@ -38,12 +38,12 @@ Please talk to an officer for payment options (Venmo, cash, etc.). We can be rea
 
 ### Officers
 
-* President: Peter G.
-* Secretary: Oliver K.
-* Social Media Manager: Zach S.
-* Technology Lead: Peter G. and Brian B.
-* Treasurer: Peter G. (Open Position)
-* Design Lead: Peter G. (Open Position)
+* Peter G. (President, Tech Lead, Design Lead, Treasurer)
+* Oliver K. (Secretary & ARA Representive)
+* Zach S. (Social Media Manager)
+* Brian B. (Tech Lead)
+* Spencer M. (Treasurer)
+* Barbara C. (Design Lead)
 
 ## T-Shirts
 

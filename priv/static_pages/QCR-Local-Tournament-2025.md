@@ -75,8 +75,8 @@ The prize pool includes a QCR Nike Backpack, a free [membership](/membership) vo
 - Refunds for withdrawals, for the $10 entry fee, are only honored for emergencies. We do not refund membership fees. Please reach out for questions.
 - Table and seat assignments will be finalized and shared before the tournament start.
 
-# Previous Tournaments
+## Tournament Pictures
 
-We have hosted 3 open riichi tournaments before we rebranded to *Queen City Riichi*. The results of those tournaments are compiled in this [spreadsheet](https://docs.google.com/spreadsheets/d/1-lmgYYDgaDgA-KHfg2bbyO9-dw9cybb5JNJSIIEihgU/edit?usp=sharing).
+See [here](https://photos.google.com/share/AF1QipOecvzmW8_ufwMWH8aqy8WtO55Wp3fKDzYbCfP3hVHEz3CHBmbqYE0_bCljPPtnCQ?key=cWx3aXN2VkIyM2dUZVJ2UlFneFZGQl9zcy14dld3)
 
 [WRC 2025 Ruleset]: https://static1.squarespace.com/static/634a7884c297a25f06589b79/t/6834d67360e19c1da6c0d12c/1748293243651/WRC+Rules+2025.pdf

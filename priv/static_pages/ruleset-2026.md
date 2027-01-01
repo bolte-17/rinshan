@@ -58,6 +58,12 @@ E.g., for Sunday meet-ups, at 5:45 PM, tables that are playing a leaderboard gam
 
 Players should acknowledge this time limit before starting a game that will likely not finish by the cutoff.
 
+### Early Leaver Policy
+
+If a player leaves before a game is finished, they can be substituted by a willing, eligible player (the game results still count for the original player).
+
+If a player leaves without securing a substitute, their remaining hands will be played as tsumogiri-only dead hands (carried out by another player at the table without seeing the absent player’s hand).
+
 ## Minor Modifications
 
 These are very specific changes that rarely affect gameplay.
