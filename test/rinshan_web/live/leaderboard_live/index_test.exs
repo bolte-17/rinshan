@@ -297,6 +297,29 @@ defmodule RinshanWeb.LeaderboardLive.IndexTest do
     refute has_element?(view, "#{rookie_sel}.decoration-dotted")
   end
 
+  test "Rating column header explains the rating; cells are plain numbers", %{conn: conn} do
+    leaderboard = RecordsFixtures.leaderboard_fixture(%{name: "Club 2026", year: 2026})
+    game = record_game(leaderboard, ~U[2026-04-01 19:00:00Z])
+
+    {:ok, view, _html} = live(conn, ~p"/leaderboards/#{Recase.to_kebab(leaderboard.name)}")
+
+    assert has_element?(view, ~S|#rating-help-4[title*="Everyone starts at 0"]|)
+    assert has_element?(view, "#rating-help-3[title]")
+
+    # one-game debuts stamp sigma ~8.2 (old rule suffixed "?" for most of any
+    # roster); the cell must render the bare integer instead
+    alpha = Enum.find(game.scores, &(&1.player.discord_id == "alpha"))
+    points = Integer.to_string(Ratings.ordinal_points({alpha.skill_mu, alpha.skill_sigma}))
+
+    rendered =
+      view
+      |> element("#leaderboard-#{leaderboard.id}-4-rating-#{alpha.player_id}")
+      |> render()
+
+    assert rendered =~ ~r/>\s*#{Regex.escape(points)}\s*</
+    refute rendered =~ "?"
+  end
+
   test "Open Graph tags list the top five players per table size", %{conn: conn} do
     sfx = System.unique_integer([:positive])
     name = "OG Board #{sfx}"

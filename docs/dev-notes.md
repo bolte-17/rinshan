@@ -32,6 +32,13 @@ Deliberate compromises and known limits:
   leaderboard, not their global latest - season pages stay stable as the
   overall ratings move on. Game-card deltas always reflect the rating
   history at that point in time.
+* Ratings display has **no provisional/uncertainty marker** (the old `?` suffix
+  for sigma > 7.5 was removed 2027-01). In a small pool sigma only tightens
+  against already-settled opponents: one-game debuts stamp ~8.2 and even a
+  176-game regular measured 8.26, so any threshold flags most of a board or
+  nobody. The rating concept lives **only** in the leaderboard Rating-header
+  tooltip (`#rating-help-{pc}`) -- deliberately not on /ruleset, which is for
+  normative play rules; the rating is informational, nobody needs it to play.
 
 ## Oban
 

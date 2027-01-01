@@ -356,7 +356,7 @@ defmodule RinshanWeb.CoreComponents do
     doc: "the function for mapping each row before calling the :col and :action slots"
 
   slot :col, required: true do
-    attr :label, :string
+    attr :label, :any
     attr :align, :string, values: ["start", "end", "left", "center", "right"]
   end
 
@@ -548,13 +548,15 @@ defmodule RinshanWeb.CoreComponents do
   end
 
   @doc """
-  Formats an OpenSkill rating as an ELO-style integer (ordinal x100),
-  suffixed with `?` while sigma is still wide (few games rated).
+  Formats an OpenSkill rating as an ELO-style integer (ordinal x100).
+
+  Deliberately carries no provisional/uncertainty marker: sigma barely
+  tightens in a small, mostly-uncertain opponent pool, so any threshold
+  marker flags either most of the board or nobody (see dev-notes). The
+  rating concept is explained in the leaderboard column-header tooltip.
   """
   def display_skill({mu, sigma}) when is_float(mu) and is_float(sigma) do
-    points = Rinshan.Records.Ratings.ordinal_points({mu, sigma})
-
-    if sigma > 7.5, do: "#{points}?", else: Integer.to_string(points)
+    Integer.to_string(Rinshan.Records.Ratings.ordinal_points({mu, sigma}))
   end
 
   def display_skill(_rating), do: "–"

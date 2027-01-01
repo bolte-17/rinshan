@@ -36,7 +36,7 @@ defmodule RinshanWeb.LeaderboardLive.Components do
               {row.player.name}
             </.link>
           </:col>
-          <:col :let={row} label="Rating" align="end">
+          <:col :let={row} label={rating_header(%{player_count: @player_count})} align="end">
             <span
               id={"leaderboard-#{@leaderboard.id}-#{@player_count}-rating-#{row.player.id}"}
               class={tooltip_class(rating_tooltip(row))}
@@ -63,6 +63,37 @@ defmodule RinshanWeb.LeaderboardLive.Components do
 
   def display_player_count(3), do: "三 3-Player"
   def display_player_count(4), do: "四 4-Player"
+
+  @rating_blurb """
+  Everyone starts at 0. Placing higher than the field's ratings expect \
+  raises your rating; placing lower drops it. 四 Yonma and 三 Sanma are rated \
+  separately, and ratings carry across years. Early numbers move fast and \
+  settle as more games are recorded.\
+  """
+
+  attr :player_count, :integer
+
+  defp rating_header(assigns) do
+    # Called as a plain function to build a column label value, so change
+    # tracking is absent; Map.put keeps the assigns map intact for ~H.
+    assigns = Map.put_new(assigns, :blurb, @rating_blurb)
+
+    ~H"""
+    <span class="inline-flex items-center gap-1">
+      Rating
+      <span
+        id={"rating-help-#{@player_count}"}
+        class="cursor-help inline-flex"
+        title={@blurb}
+      >
+        <.icon
+          name="hero-information-circle"
+          class="size-3.5 text-base-content/40 transition-colors hover:text-primary"
+        />
+      </span>
+    </span>
+    """
+  end
 
   defp total_tooltip(row) do
     case row.hanchan do
