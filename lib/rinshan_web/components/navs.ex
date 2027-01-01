@@ -9,7 +9,7 @@ defmodule RinshanWeb.Navs do
   def navbar(assigns) do
     ~H"""
     <div class="navbar text-primary">
-      <div class="navbar-start">
+      <div class="navbar-start w-auto shrink-0">
         <div class="dropdown">
           <div tabindex="0" role="button" class="btn btn-ghost lg:hidden">
             <svg
@@ -30,21 +30,76 @@ defmodule RinshanWeb.Navs do
           <.nav_links
             id="nav-links-full"
             tabindex="-1"
-            current_player={@current_player}
             class="menu menu-sm dropdown-content bg-base-100 rounded-box z-1 mt-3 w-52 p-2 shadow"
           />
         </div>
-        <a href="/" class="flex-1 flex w-fit items-center gap-2">
+        <a href="/" class="flex items-center gap-2">
           <img src={~p"/images/logo.svg"} width="36" />
         </a>
       </div>
-      <div class="navbar-end hidden lg:flex">
+      <div class="navbar-end hidden lg:flex lg:w-auto lg:flex-1">
         <.nav_links
           id="nav-links-menu"
-          current_player={@current_player}
-          class="flex flex-column px-1 space-x-5 items-center"
+          class="flex flex-row flex-nowrap items-center px-1 space-x-5"
         />
       </div>
+      <.account_menu current_player={@current_player} />
+    </div>
+    """
+  end
+
+  attr :current_player, :map, default: nil
+
+  defp account_menu(assigns) do
+    ~H"""
+    <div
+      :if={@current_player || Rinshan.Discord.configured?()}
+      id="navbar-account"
+      class="dropdown dropdown-end ml-auto lg:ml-2 shrink-0"
+    >
+      <%= if @current_player do %>
+        <div
+          id="account-menu-trigger"
+          tabindex="0"
+          role="button"
+          aria-label="Account menu"
+          aria-haspopup="menu"
+          class="btn btn-ghost px-2"
+        >
+          <.icon name="hero-user-circle-solid" />
+        </div>
+        <ul
+          id="account-menu"
+          tabindex="-1"
+          class="dropdown-content z-50 -mt-1.5 flex w-max min-w-32 max-w-64 flex-col gap-0.5 rounded-lg border border-base-300 bg-base-100 p-1 shadow-lg"
+        >
+          <li>
+            <.link
+              navigate={~p"/players/#{@current_player.id}"}
+              class="link link-hover block px-2.5 py-1.5 text-left text-sm font-medium text-primary"
+            >
+              {@current_player.name}
+            </.link>
+          </li>
+          <li>
+            <.link
+              href={~p"/auth/discord/delete"}
+              method="delete"
+              class="link link-hover block px-2.5 py-1.5 text-left text-sm font-medium text-primary"
+            >
+              Sign out
+            </.link>
+          </li>
+        </ul>
+      <% else %>
+        <.link
+          id="navbar-sign-in"
+          href={~p"/auth/discord/new"}
+          class="btn btn-ghost gap-1.5 px-3 text-primary whitespace-nowrap"
+        >
+          <i class="fa-brands fa-discord" aria-hidden="true"></i> <span>Sign in</span>
+        </.link>
+      <% end %>
     </div>
     """
   end
@@ -52,11 +107,14 @@ defmodule RinshanWeb.Navs do
   attr :id, :string, default: nil
   attr :class, :string, default: nil
   attr :tabindex, :string, default: nil
-  attr :current_player, :map, default: nil
 
   defp nav_links(assigns) do
     ~H"""
-    <ul phx-hook=".ActiveLinks" {assigns_to_attributes(assigns, [:current_player])}>
+    <ul
+      phx-hook=".ActiveLinks"
+      class={["whitespace-nowrap", @class]}
+      {assigns_to_attributes(assigns, [:class])}
+    >
       <li><.link navigate="/" class="link link-hover">Home</.link></li>
       <li>
         <.link navigate="/leaderboards" class="link link-hover">Leaderboard</.link>
@@ -69,27 +127,8 @@ defmodule RinshanWeb.Navs do
       </li>
       <li>
         <Components.social_link social="discord" class="link link-hover">
-          Join&nbsp;Us
+          Join Us
         </Components.social_link>
-      </li>
-      <li :if={@current_player}>
-        <.link navigate={~p"/players/#{@current_player.id}"} class="link link-hover">
-          {@current_player.name}
-        </.link>
-      </li>
-      <li :if={@current_player}>
-        <.link
-          href={~p"/auth/discord/delete"}
-          method="delete"
-          class="link link-hover whitespace-nowrap"
-        >
-          Sign out
-        </.link>
-      </li>
-      <li :if={!@current_player && Rinshan.Discord.configured?()}>
-        <.link href={~p"/auth/discord/new"} class="link link-hover whitespace-nowrap">
-          Sign in
-        </.link>
       </li>
     </ul>
     <script :type={Phoenix.LiveView.ColocatedHook} name=".ActiveLinks">

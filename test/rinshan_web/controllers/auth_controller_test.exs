@@ -170,8 +170,8 @@ defmodule RinshanWeb.AuthControllerTest do
     {conn, query} = start_flow(conn)
     conn = get(conn, ~p"/auth/discord/callback", %{"code" => "c", "state" => query["state"]})
 
-    {:ok, view, html} = live(conn, ~p"/players/#{player.id}")
-    assert html =~ "Sign out"
-    assert has_element?(view, "a[href='/players/#{player.id}']", "Alice")
+    {:ok, view, _html} = live(conn, ~p"/players/#{player.id}")
+    assert has_element?(view, "#account-menu a[href='/auth/discord/delete']", "Sign out")
+    assert has_element?(view, "#account-menu a[href='/players/#{player.id}']", "Alice")
   end
 end
