@@ -345,7 +345,7 @@ defmodule RinshanWeb.PlayerLive.Show do
 
   defp build_meta_tags(player, ratings, snapshot) do
     description =
-      [rating_line(ratings), board_line(snapshot)]
+      [rating_line(ratings), board_lines(snapshot)]
       |> Enum.reject(&is_nil/1)
       |> Enum.join("\n")
 
@@ -375,9 +375,9 @@ defmodule RinshanWeb.PlayerLive.Show do
     if parts == [], do: nil, else: Enum.join(parts, " · ")
   end
 
-  defp board_line(nil), do: nil
+  defp board_lines(nil), do: nil
 
-  defp board_line(%{leaderboard: lb, boards: boards}) do
+  defp board_lines(%{leaderboard: lb, boards: boards}) do
     parts =
       [{4, "四"}, {3, "三"}]
       |> Enum.flat_map(fn {pc, symbol} ->
@@ -387,12 +387,12 @@ defmodule RinshanWeb.PlayerLive.Show do
 
           standing ->
             [
-              "#{symbol} ##{standing.rank} (#{format_signed(standing.score)}, #{format_half(standing.hanchan)} 半荘)"
+              "    #{symbol} ##{standing.rank} (#{format_signed(standing.score)} / #{format_half(standing.hanchan)} hanchan)"
             ]
         end
       end)
 
-    if parts == [], do: nil, else: "#{lb.name} · " <> Enum.join(parts, " · ")
+    if parts == [], do: nil, else: Enum.join([lb.name | parts], "\n")
   end
 
   defp format_signed(value) do

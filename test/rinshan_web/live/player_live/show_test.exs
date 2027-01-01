@@ -357,7 +357,41 @@ defmodule RinshanWeb.PlayerLive.ShowTest do
     # meta tags are table-toggle independent: sanma is requested, both appear
     assert meta.("meta[property='og:description']") ==
              "四 #{display_skill(rating4)} · 三 #{display_skill(rating3)}\n" <>
-               "#{club_name} · 四 #1 (+20.0, 1 半荘) · 三 #3 (-6.5, 1 半荘)"
+               "#{club_name}\n" <>
+               "    四 #1 (+20.0 / 1 hanchan)\n" <>
+               "    三 #3 (-6.5 / 1 hanchan)"
+  end
+
+  test "Open Graph board lines indent only the played sizes with fractional hanchan", %{
+    conn: conn
+  } do
+    club =
+      leaderboard_fixture(%{
+        name: "OG Partial #{System.unique_integer([:positive])}",
+        type: :club
+      })
+
+    p = unique_player("OGPartial")
+    pool = player_pool(p, "ogp")
+
+    # one East-only (0.5 hanchan) + one hanchan (1 hanchan) = 1.5 hanchan total
+    play(club, ~U[2026-04-01 12:00:00Z], yonma_specs(p, 1, 40_000, 100, pool), rounds: 1)
+    play(club, ~U[2026-04-02 12:00:00Z], yonma_specs(p, 1, 40_000, 35, pool), rounds: 2)
+
+    {:ok, _view, html} = live(conn, ~p"/players/#{p.id}")
+
+    description =
+      html
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.filter("meta[property='og:description']")
+      |> LazyHTML.attribute("content")
+      |> List.first()
+
+    lines = String.split(description, "\n")
+
+    assert length(lines) == 3
+    assert Enum.at(lines, 1) == club.name
+    assert Enum.at(lines, 2) == "    四 #1 (+13.5 / 1.5 hanchan)"
   end
 
   test "placement trend supports 10/20/50 windows and stars only 1st places at >= 2x target", %{
