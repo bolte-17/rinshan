@@ -23,13 +23,19 @@ defmodule Rinshan.RecordsFixtures do
 
   @doc """
   Generate a player.
+
+  Identity fields default to unique values (matching the partial unique
+  indexes on `discord_id`/`discord_uid`), so a test can call this several
+  times without overriding anything.
   """
   def player_fixture(attrs \\ %{}) do
+    n = System.unique_integer([:positive, :monotonic])
+
     {:ok, player} =
       attrs
       |> Enum.into(%{
-        discord_id: "some discord_id",
-        discord_uid: 42,
+        discord_id: "player-#{n}",
+        discord_uid: 4_000_000 + n,
         name: "some name",
         paid_through: ~D[2026-03-05]
       })
