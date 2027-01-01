@@ -101,15 +101,25 @@ where:
   defines: `Other.Missing.t()` and a struct without `@type t` both compile clean
   (only unknown *local* types are a hard error). That single class was 18 of the
   20 Dialyzer warnings in this repo.
-- No PLT is needed for that class: walk `Code.Typespec.fetch_specs/1`,
-  `fetch_types/1` and `fetch_callbacks/1` for
-  `{:remote_type, _, [mod, name, args]}` nodes and check each against the target
-  module's defined `{name, arity}` pairs (about 2 seconds for this project).
-- Dialyzer still earns its keep on cross-module reasoning -- it is what surfaced
-  the bogus `spreadsheet_data` contract the compiler let through. **Revisit if**
-  Elixir starts validating remote types: then Dialyzer's remaining value here is
-  the whole-program callgraph, and `:dialyxir` belongs in CI rather than precommit
-  (cold PLT builds cost minutes).
+- Which is what `:dialyxir` is for: `mix dialyzer` defaults to the `:unknown`
+  warning flag, so it covers remote types, unknown functions, and cross-module
+  success typings. It is not redundant with `mix compile`.
+- Cost model, measured on this repo: first-ever run (no PLTs anywhere) is about
+  2 minutes; every later run is **7-9 seconds**, because the core Erlang/Elixir
+  PLTs live under `$MIX_HOME` and the project PLT in `_build/<env>/` only needs
+  the changed modules re-analyzed. Deleting a single `@type t` from
+  `Leaderboard` surfaces 8 `unknown_type` warnings in 7s. `--quiet-with-result`
+  keeps the output to one line.
+- `plt_add_apps: [:mix, :ex_unit]` in `mix.exs` is **required**, not cosmetic:
+  without it Dialyzer never sees those applications and reports ~a dozen bogus
+  `unknown_function` warnings for `Mix.Task.run/1`, `Mix.shell/0`,
+  `ExUnit.Callbacks.on_exit/1` and friends.
+- Because the first run is slow on a fresh clone, it is wired as `mix dialyzer`
+  rather than part of `mix precommit`. `mix dialyzer --format github` emits
+  annotations for Actions if we ever want it in CI.
+- **Revisit if** Elixir starts validating remote types: Dialyzer's remaining
+  value is then the cross-module callgraph (the `spreadsheet_data` case under
+  "GSS's loose row type"), not the `unknown_type` class.
 
 ## Markdown lint
 

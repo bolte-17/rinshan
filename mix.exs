@@ -11,7 +11,8 @@ defmodule Rinshan.MixProject do
       aliases: aliases(),
       deps: deps(),
       compilers: [:phoenix_live_view] ++ Mix.compilers(),
-      listeners: [Phoenix.CodeReloader]
+      listeners: [Phoenix.CodeReloader],
+      dialyzer: [plt_add_apps: [:mix, :ex_unit]]
     ]
   end
 
@@ -79,7 +80,8 @@ defmodule Rinshan.MixProject do
       {:req, "~> 0.5"},
       {:tz, "~> 0.28"},
       {:openskill, "~> 1.0"},
-      {:oban, "~> 2.24"}
+      {:oban, "~> 2.24"},
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}
     ]
   end
 

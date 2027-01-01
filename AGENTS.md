@@ -35,6 +35,8 @@ Queen City Riichi's records site. Invariants that are easy to break by accident:
 ## Project guidelines
 
 - Use `mix precommit` alias when you are done with all changes and fix any pending issues
+- Run `mix dialyzer --quiet-with-result` after touching typespecs or public
+  function signatures (7-9s once PLTs exist; it is not part of `mix precommit`)
 - Before declaring work finished, run a write-back pass: record any new decisions that someone might later undo in `docs/dev-notes.md` (Revisit-if framing), flag anything that touched the Project rules invariants, and fix any statement in these docs the change made stale
 - Never run `git commit` (or `git add`) unless explicitly asked in the current request. Finish work with changes staged or unstaged in the working tree so the user can review and create commits manually.
 - Keep commit messages short: one line for typical changes (especially UI tweaks), multiline only when complexity genuinely warrants it. Important notes belong in the repo (e.g. `docs/dev-notes.md`), not in commit bodies.
