@@ -1,5 +1,10 @@
 defmodule RinshanWeb.AuthControllerTest do
-  use RinshanWeb.ConnCase, async: true
+  # Not async: this file rewrites the `:rinshan, :discord_oauth` application
+  # environment (stubbed adapters, and one test clears `client_id` to cover the
+  # unconfigured path). ExUnit finishes every async case before the first sync
+  # one, so keeping it synchronous means `Rinshan.Discord.configured?/0` cannot
+  # flicker underneath the navbar's sign-in gate in RinshanWeb.NavsTest.
+  use RinshanWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest, only: [live: 2, has_element?: 2, has_element?: 3]
 
