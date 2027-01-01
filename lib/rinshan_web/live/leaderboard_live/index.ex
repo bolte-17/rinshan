@@ -11,34 +11,48 @@ defmodule RinshanWeb.LeaderboardLive.Index do
     <Layouts.app flash={@flash} current_player={@current_player}>
       <div class="container mx-auto prose prose-headings:font-normal prose-a:text-primary">
         <h1>Leaderboard</h1>
-        You can find the current and previous seasonal leaderboards here.
-        <form phx-change="change_leaderboard">
-          <.input
-            name="leaderboard"
-            class="select select-ghost appearance-none select-xl w-auto"
-            type="select"
-            options={@leaderboards |> Enum.map(&{&1.name, slug(&1)})}
-            value={slug(@leaderboard)}
-          />
-        </form>
-        <div class="grid md:grid-cols-2 gap-2 w-full not-prose">
+        <div class="not-prose flex flex-wrap items-center justify-between gap-2">
+          <form id="leaderboard-select-form" phx-change="change_leaderboard">
+            <.input
+              name="leaderboard"
+              class="select select-ghost appearance-none select-xl w-auto"
+              type="select"
+              options={@leaderboards |> Enum.map(&{&1.name, slug(&1)})}
+              value={slug(@leaderboard)}
+            />
+          </form>
+
+          <div class="join" role="group" aria-label="Table size">
+            <.link
+              :for={pc <- [4, 3]}
+              id={"board-table-#{pc}"}
+              patch={board_path(@leaderboard, pc)}
+              class={[
+                "btn btn-sm join-item",
+                if(@table_size == pc, do: "btn-primary", else: "btn-ghost")
+              ]}
+            >
+              {table_toggle_label(pc)}
+            </.link>
+          </div>
+
           <.leaderboard_rankings_table
-            :for={{type, player_count} <- [yonma: 4, sanma: 3]}
+            class="basis-full"
             leaderboard={@leaderboard}
-            player_count={player_count}
-            leaderboard_rankings={@streams[type]}
-          >
-            <:title>
-              {Recase.to_name("#{type} #{display_player_count(player_count)}")}
-            </:title>
-          </.leaderboard_rankings_table>
+            player_count={@table_size}
+            leaderboard_rankings={@streams[stream_key(@table_size)]}
+            total_rows={Map.fetch!(@rankings_totals, @table_size)}
+            expanded={@rankings_expanded}
+          />
         </div>
 
         <h3>
           Latest Games
         </h3>
-        <div class="not-prose">
-          <.game_card :for={{_, game} <- @streams.recent_games} game={game} />
+        <div id="recent-games" phx-update="stream" class="not-prose space-y-3">
+          <div :for={{dom_id, game} <- @streams.recent_games} id={dom_id}>
+            <.game_card game={game} />
+          </div>
         </div>
       </div>
     </Layouts.app>
@@ -71,17 +85,22 @@ defmodule RinshanWeb.LeaderboardLive.Index do
 
       yonma = Records.get_leaderboard_rankings(leaderboard, 4)
       sanma = Records.get_leaderboard_rankings(leaderboard, 3)
+      table_size = parse_table_size(unsigned_params["table"])
 
       socket
       |> assign(
         leaderboard: leaderboard,
+        table_size: table_size,
+        rankings_totals: %{4 => length(yonma), 3 => length(sanma)},
+        rankings_expanded: false,
         meta_tags: build_meta_tags(leaderboard, yonma, sanma)
       )
-      |> stream(:yonma, yonma)
-      |> stream(:sanma, sanma)
+      |> stream(:yonma, yonma, reset: true)
+      |> stream(:sanma, sanma, reset: true)
       |> stream(
         :recent_games,
-        Records.get_leaderboard_games(leaderboard)
+        Records.get_leaderboard_games(leaderboard, player_count: table_size),
+        reset: true
       )
       |> noreply
     end
@@ -121,6 +140,27 @@ defmodule RinshanWeb.LeaderboardLive.Index do
     socket
     |> push_patch(to: ~p"/leaderboards/#{leaderboard_slug}", replace: true)
     |> noreply()
+  end
+
+  def handle_event("expand-rankings", _params, socket) do
+    {:noreply, assign(socket, :rankings_expanded, true)}
+  end
+
+  def handle_event("collapse-rankings", _params, socket) do
+    {:noreply, assign(socket, :rankings_expanded, false)}
+  end
+
+  defp parse_table_size("3"), do: 3
+  defp parse_table_size(_), do: 4
+
+  defp stream_key(3), do: :sanma
+  defp stream_key(4), do: :yonma
+
+  defp table_toggle_label(3), do: "三 Sanma"
+  defp table_toggle_label(4), do: "四 Yonma"
+
+  defp board_path(leaderboard, player_count) do
+    ~p"/leaderboards/#{slug(leaderboard)}?#{%{"table" => to_string(player_count)}}"
   end
 
   def slug(leaderboard) do

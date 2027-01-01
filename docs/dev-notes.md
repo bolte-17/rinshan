@@ -1,5 +1,17 @@
 # Dev Notes
 
+## Terminology: hands, rounds, hanchan
+
+A **hand** (一局) is one deal. A **round** in `games.rounds` (1 or 2) is a set
+of dealer rotations: `rounds: 1` is a **tonpuu** (東風; "East-only" in the UI's
+game-card labels is the direct translation and a fine synonym), `rounds: 2` is
+a **hanchan** (半荘, East-South). Unless ended early by a player losing all
+their points ("busting"), a tonpuu is usually 4 hands and a hanchan is 8, but
+both can gain additional hands due to dealer repeats. The 半荘/Hanchan column
+counts hanchan, so a tonpuu records as 0.5 and "Avg" (Total ÷ hanchan) doubles
+East-only games. Don't gloss hanchan as a "full hand" -- hands are the smaller
+unit.
+
 ## OpenSkill Ratings
 
 Each player carries one rating per table size (sanma and yonma are
@@ -158,4 +170,3 @@ The predecessor of this app is a Jekyll static site: live at
 <https://qcriichi.com>, repo `github.com/Queen-City-Riichi/qcriichi.com`.
 
 Last synced 2026-12-31 @ old-repo 52988f0
-

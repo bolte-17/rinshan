@@ -83,7 +83,7 @@ defmodule RinshanWeb.LeaderboardLive.IndexTest do
     {:ok, view, _html} =
       live(conn, ~p"/leaderboards/#{Recase.to_kebab(leaderboard.name)}")
 
-    # yonma rankings and yonma game cards link with table=4
+    # default: yonma table shown, sanma hidden; links carry table=4
     assert has_element?(
              view,
              "#leaderboard-#{leaderboard.id}-4 a[href='/players/#{alpha.player_id}?table=4']"
@@ -94,7 +94,14 @@ defmodule RinshanWeb.LeaderboardLive.IndexTest do
              "#game-#{game.id}-player-#{alpha.player_id} a[href='/players/#{alpha.player_id}?table=4']"
            )
 
-    # sanma rankings and sanma game cards link with table=3
+    refute has_element?(view, "#leaderboard-#{leaderboard.id}-3")
+    refute has_element?(view, "#game-#{sanma_game.id}-player-#{ace.player_id}")
+
+    # page-level toggle switches rankings AND latest games together
+    render_patch(view, ~p"/leaderboards/#{Recase.to_kebab(leaderboard.name)}?table=3")
+
+    assert has_element?(view, "#board-table-3.btn-primary")
+
     assert has_element?(
              view,
              "#leaderboard-#{leaderboard.id}-3 a[href='/players/#{ace.player_id}?table=3']"
@@ -104,6 +111,8 @@ defmodule RinshanWeb.LeaderboardLive.IndexTest do
              view,
              "#game-#{sanma_game.id}-player-#{ace.player_id} a[href='/players/#{ace.player_id}?table=3']"
            )
+
+    refute has_element?(view, "#game-#{game.id}-player-#{alpha.player_id}")
   end
 
   test "final score tooltips break down raw, oka/uma, and chombo terms", %{conn: conn} do
@@ -170,7 +179,8 @@ defmodule RinshanWeb.LeaderboardLive.IndexTest do
         skip_ratings: true
       )
 
-    {:ok, _view, html} = live(conn, ~p"/leaderboards/#{Recase.to_kebab(leaderboard.name)}")
+    {:ok, _view, html} =
+      live(conn, ~p"/leaderboards/#{Recase.to_kebab(leaderboard.name)}?table=3")
 
     # sanma board pending its refresh: ratings render as "–", no crash
     assert html =~ "–"
@@ -200,8 +210,7 @@ defmodule RinshanWeb.LeaderboardLive.IndexTest do
     assert class == "link link-hover no-underline hover:underline hover:text-primary"
   end
 
-  test "avg per hanchan moves to a tooltip on Total and rating tooltip shows change since Jan 1",
-       %{conn: conn} do
+  test "Avg has its own column; rating tooltip shows Jan 1 delta", %{conn: conn} do
     sfx = System.unique_integer([:positive])
     prefix = "yr#{sfx}"
 
@@ -278,14 +287,26 @@ defmodule RinshanWeb.LeaderboardLive.IndexTest do
 
     {:ok, view, _html} = live(conn, ~p"/leaderboards/#{Recase.to_kebab(lb26.name)}")
 
-    # no separate Avg column header
-    refute has_element?(view, "#leaderboard-#{lb26.id}-4 thead th", "Avg")
+    # Avg is a real column again; Total no longer carries it
+    assert has_element?(view, "#leaderboard-#{lb26.id}-4 thead", "Avg")
 
-    # alpha total on lb26 = (80.0 - 10.0) = 70.0 over 1.0 hanchan -> +70.0 / hanchan
+    # alpha: total 70.0 over 1.0 hanchan -> avg +70.0
+    avg_sel = "#leaderboard-#{lb26.id}-4-avg-#{alpha_id}"
+
+    assert view
+           |> element(avg_sel)
+           |> render() =~ "+70.0"
+
     total_sel = "#leaderboard-#{lb26.id}-4-total-#{alpha_id}"
     assert has_element?(view, total_sel)
-    assert has_element?(view, "#{total_sel}[title='+70.0 / hanchan']")
-    assert has_element?(view, "#{total_sel}.decoration-dotted")
+    refute has_element?(view, "#{total_sel}[title]")
+
+    # East-only / tonpuu (rounds: 1) = half a hanchan -> doubled average:
+    # rookie total -10.0 over 0.5 hanchan = -20.0
+    half_row_avg =
+      view |> element("#leaderboard-#{lb26.id}-4-avg-#{rookie_id}") |> render()
+
+    assert half_row_avg =~ "-20.0"
 
     rating_sel = "#leaderboard-#{lb26.id}-4-rating-#{alpha_id}"
     assert has_element?(view, "#{rating_sel}[title='#{expected_rating_title}']")
@@ -304,7 +325,9 @@ defmodule RinshanWeb.LeaderboardLive.IndexTest do
     {:ok, view, _html} = live(conn, ~p"/leaderboards/#{Recase.to_kebab(leaderboard.name)}")
 
     assert has_element?(view, ~S|#rating-help-4[title*="Everyone starts at 0"]|)
-    assert has_element?(view, "#rating-help-3[title]")
+
+    # short boards show no collapse control
+    refute has_element?(view, "[phx-click='expand-rankings']")
 
     # one-game debuts stamp sigma ~8.2 (old rule suffixed "?" for most of any
     # roster); the cell must render the bare integer instead
@@ -318,6 +341,83 @@ defmodule RinshanWeb.LeaderboardLive.IndexTest do
 
     assert rendered =~ ~r/>\s*#{Regex.escape(points)}\s*</
     refute rendered =~ "?"
+
+    render_patch(view, ~p"/leaderboards/#{Recase.to_kebab(leaderboard.name)}?table=3")
+    assert has_element?(view, "#rating-help-3[title]")
+    assert render(view) =~ "Hanchan"
+  end
+
+  test "show-all keeps the latest games section rendered", %{conn: conn} do
+    sfx = System.unique_integer([:positive])
+    leaderboard = RecordsFixtures.leaderboard_fixture(%{year: 2026})
+
+    dates = [
+      ~U[2026-04-01 19:00:00Z],
+      ~U[2026-04-02 19:00:00Z],
+      ~U[2026-04-03 19:00:00Z],
+      ~U[2026-04-04 19:00:00Z]
+    ]
+
+    for {date, n} <- Enum.with_index(dates, 1) do
+      record_tagged_game(leaderboard, date, "keep#{sfx}-#{n}")
+    end
+
+    {:ok, view, _html} = live(conn, ~p"/leaderboards/#{Recase.to_kebab(leaderboard.name)}")
+    [newest | _] = Records.get_leaderboard_games(leaderboard, player_count: 4)
+    row_sel = "#game-#{newest.id}-player-#{hd(newest.scores).player_id}"
+
+    assert has_element?(view, "#recent-games[phx-update='stream']")
+    assert has_element?(view, row_sel)
+
+    # regression: rows re-inserted into a stream on expand wiped the games list
+    view |> element("[phx-click='expand-rankings']") |> render_click()
+    assert has_element?(view, row_sel)
+
+    view |> element("[phx-click='collapse-rankings']") |> render_click()
+    assert has_element?(view, row_sel)
+
+    # and the size toggle (patch + stream reset) must re-render games, not orphan them
+    render_patch(view, ~p"/leaderboards/#{Recase.to_kebab(leaderboard.name)}?table=3")
+    refute has_element?(view, row_sel)
+  end
+
+  test "long ranking lists collapse behind a show-all control", %{conn: conn} do
+    sfx = System.unique_integer([:positive])
+    leaderboard = RecordsFixtures.leaderboard_fixture(%{year: 2026})
+
+    # 4 games x 4 distinct players = 16 yonma rows (> @collapsible_rows)
+    dates = [
+      ~U[2026-04-01 19:00:00Z],
+      ~U[2026-04-02 19:00:00Z],
+      ~U[2026-04-03 19:00:00Z],
+      ~U[2026-04-04 19:00:00Z]
+    ]
+
+    for {date, n} <- Enum.with_index(dates, 1) do
+      record_tagged_game(leaderboard, date, "bulk#{sfx}-#{n}")
+    end
+
+    {:ok, view, _html} = live(conn, ~p"/leaderboards/#{Recase.to_kebab(leaderboard.name)}")
+    wrapper = "#leaderboard-#{leaderboard.id}-4"
+
+    assert has_element?(view, "#{wrapper}.max-h-80")
+    assert has_element?(view, "[phx-click='expand-rankings']", "Show all 16")
+    refute has_element?(view, "[phx-click='collapse-rankings']")
+
+    view
+    |> element("[phx-click='expand-rankings']")
+    |> render_click()
+
+    refute has_element?(view, "#{wrapper}.max-h-80")
+    refute has_element?(view, "[phx-click='expand-rankings']")
+    assert has_element?(view, "[phx-click='collapse-rankings']", "Show less")
+
+    view
+    |> element("[phx-click='collapse-rankings']")
+    |> render_click()
+
+    assert has_element?(view, "#{wrapper}.max-h-80")
+    assert has_element?(view, "[phx-click='expand-rankings']", "Show all 16")
   end
 
   test "Open Graph tags list the top five players per table size", %{conn: conn} do

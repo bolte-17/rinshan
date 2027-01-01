@@ -533,9 +533,23 @@ defmodule Rinshan.Records do
 
   defp attach_ratings(rows, _leaderboard_id, _player_count), do: rows
 
-  def get_leaderboard_games(%Leaderboard{} = leaderboard) do
-    leaderboard
-    |> Ecto.assoc(:games)
+  @doc """
+  Most recent games recorded on a leaderboard (newest first, capped at 10).
+
+  Option `:player_count` restricts to one table size (3 or 4), matching the
+  leaderboard page's yonma/sanma toggle.
+  """
+  def get_leaderboard_games(%Leaderboard{} = leaderboard, opts \\ []) do
+    player_count = Keyword.get(opts, :player_count)
+
+    query =
+      leaderboard
+      |> Ecto.assoc(:games)
+      |> then(fn q ->
+        if player_count, do: where(q, [g], g.player_count == ^player_count), else: q
+      end)
+
+    query
     |> order_by(desc: :played_at)
     |> preload(scores: [:player])
     |> limit(10)

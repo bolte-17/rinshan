@@ -7,20 +7,31 @@ defmodule RinshanWeb.LeaderboardLive.Components do
   attr :leaderboard_rankings, :list,
     doc: "list of {id, Rinshan.Records.Leaderboard.PlayerRanking}"
 
+  attr :total_rows, :integer, default: 0, doc: "full row count, for the collapse control"
+  attr :expanded, :boolean, default: false, doc: "whether a long list is shown in full"
+  attr :class, :string, default: nil, doc: "extra classes on the outer container"
+
   slot :title
 
+  # Row count under which the table fits its collapsed height, so short
+  # boards render no control at all.
+  @collapsible_rows 12
+
   def leaderboard_rankings_table(assigns) do
+    assigns =
+      assign(assigns, :collapsible, assigns.total_rows > @collapsible_rows)
+
     ~H"""
-    <div>
+    <div class={@class}>
       <h3 :if={@title != []}>
         {render_slot(assigns[:title])}
       </h3>
-      <h3 :if={@title == []}>
-        {display_player_count(@player_count)}
-      </h3>
-      <div class="max-h-80 overflow-y-auto scrollbar-none">
+      <div
+        id={"leaderboard-#{@leaderboard.id}-#{@player_count}"}
+        class={["relative", @collapsible && !@expanded && "max-h-80 overflow-hidden"]}
+      >
         <.table
-          id={"leaderboard-#{@leaderboard.id}-#{@player_count}"}
+          id={"leaderboard-#{@leaderboard.id}-#{@player_count}-rows"}
           rows={@leaderboard_rankings}
           class="table-zebra table-pin-rows table-xs table-auto"
         >
@@ -36,7 +47,17 @@ defmodule RinshanWeb.LeaderboardLive.Components do
               {row.player.name}
             </.link>
           </:col>
-          <:col :let={row} label={rating_header(%{player_count: @player_count})} align="end">
+          <:col
+            :let={row}
+            label={
+              help_header(%{
+                label: "Rating",
+                blurb: rating_blurb(),
+                id: "rating-help-#{@player_count}"
+              })
+            }
+            align="end"
+          >
             <span
               id={"leaderboard-#{@leaderboard.id}-#{@player_count}-rating-#{row.player.id}"}
               class={tooltip_class(rating_tooltip(row))}
@@ -46,17 +67,38 @@ defmodule RinshanWeb.LeaderboardLive.Components do
             </span>
           </:col>
           <:col :let={row} label="Total" align="end">
-            <span
-              id={"leaderboard-#{@leaderboard.id}-#{@player_count}-total-#{row.player.id}"}
-              class={tooltip_class(total_tooltip(row))}
-              title={total_tooltip(row)}
-            >
+            <span id={"leaderboard-#{@leaderboard.id}-#{@player_count}-total-#{row.player.id}"}>
               {row.score}
             </span>
           </:col>
-          <:col :let={row} label="半荘" align="end">{row.hanchan}</:col>
+          <:col :let={row} label="Hanchan" align="end">{row.hanchan}</:col>
+          <:col :let={row} label="Avg" align="end">
+            <span id={"leaderboard-#{@leaderboard.id}-#{@player_count}-avg-#{row.player.id}"}>
+              {avg_value(row)}
+            </span>
+          </:col>
         </.table>
+        <div
+          :if={@collapsible && !@expanded}
+          class="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center bg-gradient-to-t from-base-100 via-base-100/90 to-transparent pt-10 pb-1"
+        >
+          <button
+            type="button"
+            phx-click="expand-rankings"
+            class="btn btn-sm btn-ghost pointer-events-auto"
+          >
+            Show all {@total_rows}
+          </button>
+        </div>
       </div>
+      <button
+        :if={@collapsible && @expanded}
+        type="button"
+        phx-click="collapse-rankings"
+        class="btn btn-sm btn-ghost mt-1"
+      >
+        Show less
+      </button>
     </div>
     """
   end
@@ -71,21 +113,19 @@ defmodule RinshanWeb.LeaderboardLive.Components do
   settle as more games are recorded.\
   """
 
-  attr :player_count, :integer
+  # Zero-arity accessor: `@attr` inside ~H reads component assigns, not
+  # module attributes, so templates must go through functions.
+  defp rating_blurb, do: @rating_blurb
 
-  defp rating_header(assigns) do
-    # Called as a plain function to build a column label value, so change
-    # tracking is absent; Map.put keeps the assigns map intact for ~H.
-    assigns = Map.put_new(assigns, :blurb, @rating_blurb)
+  attr :label, :string
+  attr :blurb, :string
+  attr :id, :string
 
+  defp help_header(assigns) do
     ~H"""
     <span class="inline-flex items-center gap-1">
-      Rating
-      <span
-        id={"rating-help-#{@player_count}"}
-        class="cursor-help inline-flex"
-        title={@blurb}
-      >
+      {@label}
+      <span id={@id} class="cursor-help inline-flex" title={@blurb}>
         <.icon
           name="hero-information-circle"
           class="size-3.5 text-base-content/40 transition-colors hover:text-primary"
@@ -95,12 +135,10 @@ defmodule RinshanWeb.LeaderboardLive.Components do
     """
   end
 
-  defp total_tooltip(row) do
-    case row.hanchan do
-      h when is_number(h) and h > 0 -> "#{format_signed(row.score / h, 1)} / hanchan"
-      _ -> nil
-    end
-  end
+  defp avg_value(%{hanchan: h, score: score}) when is_number(h) and h > 0,
+    do: format_signed(score / h, 1)
+
+  defp avg_value(_row), do: "–"
 
   defp rating_tooltip(%{rating_delta: delta}) when is_integer(delta),
     do: display_skill_delta(delta)
