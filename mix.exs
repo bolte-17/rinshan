@@ -28,7 +28,7 @@ defmodule Rinshan.MixProject do
 
   def cli do
     [
-      preferred_envs: [precommit: :test]
+      preferred_envs: [precommit: :test, lint: :test]
     ]
   end
 
@@ -104,7 +104,8 @@ defmodule Rinshan.MixProject do
         "esbuild rinshan --minify",
         "phx.digest"
       ],
-      precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"]
+      precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"],
+      lint: ["precommit", "dialyzer --quiet-with-result"]
     ]
   end
 end

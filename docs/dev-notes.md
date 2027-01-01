@@ -114,9 +114,12 @@ where:
   without it Dialyzer never sees those applications and reports ~a dozen bogus
   `unknown_function` warnings for `Mix.Task.run/1`, `Mix.shell/0`,
   `ExUnit.Callbacks.on_exit/1` and friends.
-- Because the first run is slow on a fresh clone, it is wired as `mix dialyzer`
-  rather than part of `mix precommit`. `mix dialyzer --format github` emits
-  annotations for Actions if we ever want it in CI.
+- Because the first run is slow on a fresh clone (~2 minutes of PLT building), it
+  is reachable through `mix lint` (alias of `precommit` + `dialyzer`) rather than
+  being part of `mix precommit` itself. `mix lint` must be listed in
+  `preferred_envs`, since Mix resolves the environment from the top-level task
+  name only and nested alias tasks are not re-resolved. `mix dialyzer --format
+  github` emits annotations for Actions if we ever want it in CI.
 - **Revisit if** Elixir starts validating remote types: Dialyzer's remaining
   value is then the cross-module callgraph (the `spreadsheet_data` case under
   "GSS's loose row type"), not the `unknown_type` class.
