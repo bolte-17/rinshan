@@ -19,7 +19,8 @@ alias Rinshan.Repo
     sheets_id: "1g_Yp1lP0_Ahk1KjJO-0EivK6aW7WLqZJuCky8c545Ao",
     ruleset: :qcr_2027,
     type: :club,
-    year: 2027
+    year: 2027,
+    end_date: ~D[2027-12-19]
   },
   %Leaderboard{
     name: "Friendly 2027",
@@ -33,7 +34,8 @@ alias Rinshan.Repo
     sheets_id: "1dMdvIMltCKyr3H5uVEt2QMM5SPX3kLNALdis1cJ6BTw",
     ruleset: :qcr_2026,
     type: :club,
-    year: 2026
+    year: 2026,
+    end_date: ~D[2026-12-12]
   },
   %Leaderboard{
     name: "Friendly 2026",
@@ -47,21 +49,24 @@ alias Rinshan.Repo
     sheets_id: "1eXyLBo6lHmn1QvMbkPHxHivdCZNWYYjAmn8MWElAkt0",
     ruleset: :qcr_2025,
     type: :club,
-    year: 2025
+    year: 2025,
+    end_date: ~D[2025-12-27]
   },
   %Leaderboard{
     name: "Club 2025 Pre-Season",
     sheets_id: "1xCSF-82TBTO7AA0LHA40IfUadIvO4Fa7s1xSs5L6aJg",
     ruleset: :qcr_2025,
     type: :club,
-    year: 2025
+    year: 2025,
+    end_date: ~D[2025-04-13]
   },
   %Leaderboard{
     name: "Club 2024",
     sheets_id: "1w-uHWXMEQBrsjcwURkU5W_lBeLb8tvD2ljcphV29nNI",
     ruleset: :qcr_2025,
     type: :club,
-    year: 2024
+    year: 2024,
+    end_date: ~D[2024-12-08]
   },
   %Leaderboard{
     name: "Friendly 2024",

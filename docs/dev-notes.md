@@ -110,15 +110,50 @@ nothing being read. Ungated `ImportWorker` inserts and the
 `mix rinshan.import_sheets` task force immediate runs. The `imports`
 queue is concurrency 1, so runs never overlap on a node.
 
-## Migrations (Fly reset note)
+## Migrations & Fly deployment
 
-Schema is a single initial migration (`InitSchema`) that includes Oban
-(`Oban.Migration.up()`, v14). The Fly deployment (`rinshan.fly.dev`) is a dev
-prototype with disposable data. Re-deploying after a migration squash requires
-resetting the Fly DB (a fresh create migration will fail against an existing DB
-with old `schema_migrations`). After reset, run seeds, then
-`mix rinshan.import_sheets` (or wait for the gated import tick) and
-`mix rinshan.refresh_ratings` only if you bypass the importer.
+`InitSchema` (which includes Oban via `Oban.Migration.up()`, v14) is the baseline
+migration; later schema changes normally use incremental migrations, which run
+automatically on deploy via `release_command` (`/app/bin/migrate`).
+
+The Fly deployment (`rinshan.fly.dev`) is the **release candidate for the new
+production site**. Prefer incremental migrations over destructive DB resets,
+though pre-cutover a clean reset is easy to recreate from Sheets/seeds and isn't
+a big headache. **Revisit if** after go-live: once `qcriichi.com` is live, a DB
+reset stops being a cheap option.
+
+## Go-live (`qcriichi.com` cutover)
+
+Plan: point `qcriichi.com` at the existing Fly app (`rinshan.fly.dev`) and keep
+its database. Beyond pointing the domain at Fly and adding the custom
+domain/cert on Fly:
+
+- Update `PHX_HOST` (currently `rinshan.fly.dev` in `fly.toml` `[env]`, read by
+  `runtime.exs` for `url: [host: ...]` / OG URLs), else links and OG tags still
+  target `rinshan.fly.dev`.
+- Register `https://qcriichi.com/auth/discord/callback` as a redirect URI in the
+  Discord OAuth app (alongside the `rinshan.fly.dev` one), else Discord sign-in
+  on `qcriichi.com` won't complete.
+
+## Leaderboard end dates
+
+- `leaderboards.end_date` is stored and DB-owned, **not** computed from
+  `max(games.played_at)`: last-game date was a one-time backfill heuristic for
+  already-closed seasons, while active seasons have a published end date that
+  later game imports must not shift. The Sheets importer never updates
+  `leaderboards` rows, so imports cannot clobber `end_date`.
+  `Leaderboard.effective_end_date/1` falls back to December 31 of `year` when
+  `end_date` is `nil` (friendly boards keep `nil`). `Club 2027` is seeded to
+  `2027-12-19` (the published club season end from the old `/leaderboard/`
+  page); historical club boards were backfilled in `AddEndDateToLeaderboards`
+  with their last `played_at` converted to `America/New_York` (not UTC --
+  several late-evening games land after midnight UTC and belong to the prior
+  local day).
+- **Revisit if** club seasons settle on a fixed calendar end rule, friendly
+  seasons also get explicit end dates, or an admin leaderboard edit UI is
+  added (until then, future club seasons need `end_date` set via seed or manual
+  DB update): the Dec 31 fallback and per-season seed values are placeholders
+  for that rule.
 
 ## Identity & permissions
 

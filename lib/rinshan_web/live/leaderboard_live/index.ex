@@ -11,40 +11,97 @@ defmodule RinshanWeb.LeaderboardLive.Index do
     <Layouts.app flash={@flash} current_player={@current_player}>
       <div class="container mx-auto prose prose-headings:font-normal prose-a:text-primary">
         <h1>Leaderboard</h1>
-        <div class="not-prose flex flex-wrap items-center justify-between gap-2">
-          <form id="leaderboard-select-form" phx-change="change_leaderboard">
+
+        <details
+          id="club-eligibility"
+          class="not-prose -mt-2 mb-4 text-sm text-base-content/60"
+        >
+          <summary class="w-fit cursor-pointer select-none underline decoration-dotted underline-offset-2 hover:text-base-content/80">
+            Club game eligibility requirements
+          </summary>
+          <div class="mt-2 space-y-2 text-base-content/70">
+            <p>
+              For a game to count toward the club leaderboard, the following conditions must be met:
+            </p>
+            <ol class="ml-5 list-decimal space-y-1">
+              <li>
+                The game is played at a club-hosted in-person meetup (private games and online games
+                should only count toward the friendly leaderboard).
+              </li>
+              <li>
+                The game follows the <.link
+                  navigate="/ruleset"
+                  class="link link-hover"
+                >leaderboard ruleset</.link>.
+              </li>
+              <li>
+                All players agree <strong>before the game starts</strong>
+                that the game will count toward the leaderboard.
+              </li>
+              <li>
+                All players must understand the <em>furiten</em>
+                rule (i.e., players are sufficiently skilled).
+              </li>
+            </ol>
+          </div>
+        </details>
+
+        <div class="not-prose mb-2 flex flex-col gap-y-2 sm:flex-row sm:items-center sm:gap-x-4 sm:gap-y-0">
+          <form
+            id="leaderboard-select-form"
+            phx-change="change_leaderboard"
+            class="w-full [&_.fieldset]:m-0 [&_.fieldset]:block [&_.fieldset]:p-0 [&_label]:flex sm:w-auto sm:flex-none"
+          >
             <.input
               name="leaderboard"
-              class="select select-ghost appearance-none select-xl w-auto"
+              aria-label="Leaderboard"
+              class="select w-full bg-base-100 text-lg font-semibold sm:w-auto"
               type="select"
               options={@leaderboards |> Enum.map(&{&1.name, slug(&1)})}
               value={slug(@leaderboard)}
             />
           </form>
 
-          <div class="join" role="group" aria-label="Table size">
+          <div
+            :if={@leaderboard}
+            id="leaderboard-ruleset"
+            class="flex flex-row items-center gap-x-4 pl-5 text-xs leading-tight text-base-content/60 sm:flex-col sm:items-start sm:gap-x-0 sm:pl-0"
+          >
+            <span>
+              Ruleset:
+              <.link navigate={ruleset_path(@leaderboard)} class="link link-hover font-medium">
+                {ruleset_name(@leaderboard)}
+              </.link>
+            </span>
+            <span :if={end_date = end_date_label(@leaderboard)}>Ends: {end_date}</span>
+          </div>
+
+          <div
+            class="join w-full sm:ml-auto sm:w-auto sm:shrink-0"
+            role="group"
+            aria-label="Table size"
+          >
             <.link
               :for={pc <- [4, 3]}
               id={"board-table-#{pc}"}
               patch={board_path(@leaderboard, pc)}
               class={[
-                "btn btn-sm join-item",
+                "btn btn-sm join-item flex-1 sm:flex-none",
                 if(@table_size == pc, do: "btn-primary", else: "btn-ghost")
               ]}
             >
               {table_toggle_label(pc)}
             </.link>
           </div>
-
-          <.leaderboard_rankings_table
-            class="basis-full"
-            leaderboard={@leaderboard}
-            player_count={@table_size}
-            leaderboard_rankings={@streams[stream_key(@table_size)]}
-            total_rows={Map.fetch!(@rankings_totals, @table_size)}
-            expanded={@rankings_expanded}
-          />
         </div>
+
+        <.leaderboard_rankings_table
+          leaderboard={@leaderboard}
+          player_count={@table_size}
+          leaderboard_rankings={@streams[stream_key(@table_size)]}
+          total_rows={Map.fetch!(@rankings_totals, @table_size)}
+          expanded={@rankings_expanded}
+        />
 
         <h3>
           Latest Games
@@ -165,5 +222,24 @@ defmodule RinshanWeb.LeaderboardLive.Index do
 
   def slug(leaderboard) do
     Recase.to_kebab(leaderboard.name)
+  end
+
+  defp ruleset_name(%{ruleset: version}) when not is_nil(version) do
+    version |> Records.Ruleset.get() |> Map.fetch!(:name)
+  end
+
+  defp ruleset_name(_), do: "QCR"
+
+  defp ruleset_path(%{ruleset: :qcr_2027}), do: "/ruleset"
+  defp ruleset_path(%{ruleset: :qcr_2026}), do: "/ruleset-2026"
+  defp ruleset_path(%{ruleset: :qcr_2025}), do: "/ruleset-2025"
+  defp ruleset_path(%{ruleset: :wrc_2025}), do: "/ruleset-wrc-2025"
+  defp ruleset_path(_), do: "/ruleset"
+
+  defp end_date_label(leaderboard) do
+    case Records.Leaderboard.effective_end_date(leaderboard) do
+      %Date{} = date -> Calendar.strftime(date, "%b %-d %Y")
+      nil -> nil
+    end
   end
 end

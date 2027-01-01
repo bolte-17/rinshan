@@ -8,6 +8,7 @@ defmodule Rinshan.Records.Leaderboard do
 
     field :type, Ecto.Enum, values: [:club, :friendly, :tournament]
     field :year, :integer
+    field :end_date, :date
 
     field :ruleset, Ecto.Enum, values: Rinshan.Records.Ruleset.versions()
     has_many :games, Rinshan.Records.Game
@@ -18,9 +19,21 @@ defmodule Rinshan.Records.Leaderboard do
   @doc false
   def changeset(leaderboard, attrs) do
     leaderboard
-    |> cast(attrs, [:name, :sheets_id, :ruleset, :type, :year])
+    |> cast(attrs, [:name, :sheets_id, :ruleset, :type, :year, :end_date])
     |> validate_required([:name, :ruleset])
   end
+
+  @doc """
+  The leaderboard's end date: its explicit `end_date` if set, otherwise
+  December 31 of its `year` (used by friendly leaderboards).
+  """
+  @spec effective_end_date(%__MODULE__{}) :: Date.t() | nil
+  def effective_end_date(%__MODULE__{end_date: %Date{} = date}), do: date
+
+  def effective_end_date(%__MODULE__{year: year}) when is_integer(year),
+    do: Date.new!(year, 12, 31)
+
+  def effective_end_date(%__MODULE__{}), do: nil
 
   defmodule PlayerRanking do
     defstruct [:id, :player, :rank, :rating, :rating_delta, score: 0, hanchan: 0]

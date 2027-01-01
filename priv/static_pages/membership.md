@@ -39,7 +39,7 @@ Please talk to an officer for payment options (Venmo, cash, etc.). We can be rea
 ### Officers
 
 * Peter G. (President, Tech Lead, Design Lead, Treasurer)
-* Oliver K. (Secretary & ARA Representive)
+* Oliver K. (Secretary & ARA Representative)
 * Zach S. (Social Media Manager)
 * Brian B. (Tech Lead)
 * Spencer M. (Treasurer)

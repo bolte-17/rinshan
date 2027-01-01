@@ -22,7 +22,7 @@ defmodule RinshanWeb.LeaderboardLive.Components do
       assign(assigns, :collapsible, assigns.total_rows > @collapsible_rows)
 
     ~H"""
-    <div class={@class}>
+    <div class={[@class, "not-prose"]}>
       <h3 :if={@title != []}>
         {render_slot(assigns[:title])}
       </h3>

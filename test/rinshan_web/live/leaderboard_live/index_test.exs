@@ -40,6 +40,124 @@ defmodule RinshanWeb.LeaderboardLive.IndexTest do
     game
   end
 
+  test "shows eligibility above select, ruleset and end date below it, for club boards", %{
+    conn: conn
+  } do
+    club =
+      RecordsFixtures.leaderboard_fixture(%{
+        name: "Club 2027",
+        type: :club,
+        ruleset: :qcr_2027,
+        year: 2027,
+        end_date: ~D[2027-12-19]
+      })
+
+    record_game(club, ~U[2027-04-01 19:00:00Z])
+
+    {:ok, view, _html} = live(conn, ~p"/leaderboards/#{Recase.to_kebab(club.name)}")
+
+    assert has_element?(view, "#leaderboard-ruleset a[href='/ruleset']", "QCR 2027")
+    assert has_element?(view, "#leaderboard-ruleset", "Ruleset:")
+    assert has_element?(view, "#leaderboard-ruleset", "Ends: Dec 19 2027")
+    assert has_element?(view, "#club-eligibility summary", "Club game eligibility requirements")
+    refute has_element?(view, "#club-eligibility[open]")
+
+    # content is present in the DOM (native <details> controls visibility client-side)
+    assert has_element?(
+             view,
+             "#club-eligibility",
+             "For a game to count toward the club leaderboard"
+           )
+
+    assert has_element?(view, "#club-eligibility", "club-hosted in-person meetup")
+    assert has_element?(view, "#club-eligibility", "All players agree")
+    assert has_element?(view, "#club-eligibility", "before the game starts")
+    assert has_element?(view, "#club-eligibility", "All players must understand the")
+    assert has_element?(view, "#club-eligibility", "furiten")
+    assert has_element?(view, "#club-eligibility a[href='/ruleset']", "leaderboard ruleset")
+
+    assert block_order(view) == [
+             "h1",
+             "club-eligibility",
+             "leaderboard-select-form",
+             "leaderboard-ruleset"
+           ]
+  end
+
+  test "friendly boards also show eligibility (linking latest ruleset) and default end date",
+       %{conn: conn} do
+    friendly =
+      RecordsFixtures.leaderboard_fixture(%{
+        name: "Friendly 2026",
+        type: :friendly,
+        ruleset: :qcr_2026,
+        year: 2026,
+        end_date: nil
+      })
+
+    record_game(friendly, ~U[2026-05-01 19:00:00Z])
+
+    {:ok, view, _html} = live(conn, ~p"/leaderboards/#{Recase.to_kebab(friendly.name)}")
+
+    assert has_element?(view, "#leaderboard-ruleset a[href='/ruleset-2026']", "QCR 2026")
+    assert has_element?(view, "#leaderboard-ruleset", "Ends: Dec 31 2026")
+    assert has_element?(view, "#club-eligibility")
+    assert has_element?(view, "#club-eligibility a[href='/ruleset']", "leaderboard ruleset")
+    refute has_element?(view, "#club-eligibility a[href='/ruleset-2026']")
+
+    assert block_order(view) == [
+             "h1",
+             "club-eligibility",
+             "leaderboard-select-form",
+             "leaderboard-ruleset"
+           ]
+  end
+
+  test "board select is solid-backed and prominent, with ruleset/end date stacked beside it", %{
+    conn: conn
+  } do
+    board =
+      RecordsFixtures.leaderboard_fixture(%{
+        name: "Club 2027",
+        year: 2027,
+        end_date: ~D[2027-12-19]
+      })
+
+    {:ok, view, _html} = live(conn, ~p"/leaderboards/#{Recase.to_kebab(board.name)}")
+
+    assert has_element?(view, "#leaderboard-select-form select.select.bg-base-100.text-lg")
+    refute has_element?(view, "#leaderboard-select-form select.select-ghost")
+    refute has_element?(view, "#leaderboard-select-form select.select-sm")
+
+    # DOM order is select, metadata, size toggle: stacked full-width on narrow
+    # screens (metadata as a horizontal row, toggle buttons expanding to fill),
+    # laid out side by side from sm: up.
+    assert has_element?(view, "form#leaderboard-select-form.w-full + #leaderboard-ruleset")
+
+    assert has_element?(
+             view,
+             "#leaderboard-ruleset + div[role='group'][aria-label='Table size']"
+           )
+
+    assert has_element?(
+             view,
+             "div[role='group'][aria-label='Table size'] a.flex-1"
+           )
+  end
+
+  defp block_order(view) do
+    view
+    |> render()
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.query("h1, #club-eligibility, #leaderboard-select-form, #leaderboard-ruleset")
+    |> Enum.map(fn el ->
+      case LazyHTML.attribute(el, "id") do
+        [id | _] -> id
+        _ -> "h1"
+      end
+    end)
+  end
+
   test "renders current skill in rankings and per-game changes on cards", %{conn: conn} do
     leaderboard = RecordsFixtures.leaderboard_fixture(%{name: "Club 2026", year: 2026})
     record_game(leaderboard, ~U[2026-04-01 19:00:00Z])
