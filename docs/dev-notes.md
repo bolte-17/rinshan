@@ -115,44 +115,10 @@ Manual pass over `scoring.ex` before it becomes the validation core for
   fine for sheets (dups are rejected downstream by `record_game`) but
   worth a decision once `PerGame` lands.
 
-## Static pages sync with the old site
+## Predecessor Static Site
 
 The predecessor of this app is a Jekyll static site: live at
 <https://qcriichi.com>, repo `github.com/Queen-City-Riichi/qcriichi.com`.
-Officers still edit pages there, so when content seems stale: clone or fetch
-that repo, then diff each `priv/static_pages/<page>.md` against its old
-counterpart
-(`membership.md`, `events.md`, `tournaments/<file>.md`, `rulesets/<file>.md`;
-old `index/leaderboard/discord` pages were replaced by the home template,
-`LeaderboardLive`, and nav socials, so they have no port target).
 
-Pages render via `RinshanWeb.StaticPages` (NimblePublisher, simple
-`key: value` front matter: `title`, `description`, `show_title`,
-`show_description`, `navlink`) and `RinshanWeb.MdEngine` (markdown + HEEx,
-compiled into templates with `embed_templates` — page edits require a rebuild).
+Last synced 2026-12-31 @ old-repo 52988f0
 
-Ignore these intentional port deltas when diffing: front-matter keys,
-`# {{ page.title }}` / `{{ page.description }}` lines (the app template renders
-them), liquid link references and `{% include %}` (replaced by
-`<.social_link>`, `<.calendar_embed />`, `<.leaderboard_embeds />`), kramdown
-`{: style=...}` (replaced by Tailwind divs), list markers/indentation/quote
-style, `%20`-escaped Cloudinary URLs, and site-local paths — the app's routes
-are `/leaderboards` (not `/leaderboard`) etc.
-
-Last synced 2026-12-31 @ old-repo 52988f0: membership officer roster, events
-hero photo + beginner teaching hours + tournaments section, ruleset-2026 early
-leaver policy, QCR-Local tournament pictures (the port also dropped a stray
-duplicate "Previous Tournaments" section from that page and fixed the
-`/leaderboard` link).
-
-## API
-
-`POST /api/leaderboards/:leaderboard_slug/games` requires `Authorization: Bearer
-$RINSHAN_API_TOKEN`. `rounds` must be `1` (East-only) or `2` (East-South), and
-`player_count` must be `3` (sanma) or `4` (yonma), matching the number of scores,
-with unique players per game. Each score requires an integer `plus_minus_tenths`.
-Score `seat` must be one of `east`, `south`, `west`, or `north` when provided.
-Players are matched by `discord_uid` first; fallback by `discord_id` when a
-`discord_uid` was supplied only matches players with no `discord_uid` yet. If a
-concurrent request inserts the same player first (unique index violation), the
-game transaction rolls back and retries up to 3 times, reusing the winner.

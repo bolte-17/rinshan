@@ -1,0 +1,276 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Queen City Riichi Records API",
+    "version": "1.0.0",
+    "description": "HTTP API for submitting finished riichi mahjong games to the club leaderboards. Requests must carry `Authorization: Bearer <RINSHAN_API_TOKEN>`. Each call inserts a new game; deduplication of repeated submissions is the caller's responsibility. OpenSkill ratings are derived server-side and are not accepted as input."
+  },
+  "servers": [{ "url": "https://rinshan.fly.dev" }],
+  "security": [{ "bearerAuth": [] }],
+  "paths": {
+    "/api/leaderboards/{leaderboard_slug}/games": {
+      "post": {
+        "operationId": "createGame",
+        "summary": "Record a finished game with its scores",
+        "description": "Creates the game on the leaderboard identified by `leaderboard_slug` (the leaderboard name in kebab-case, e.g. `club-2026`) and updates ratings. Players are matched by `discord_uid` first; a `discord_id` only matches players that have no `discord_uid` yet. Missing players are created; existing players' names are never overwritten. The number of scores determines `player_count` (3 or 4). The fields may be sent at the top level of the body or nested under a `game` key.",
+        "parameters": [
+          {
+            "name": "leaderboard_slug",
+            "in": "path",
+            "required": true,
+            "description": "Kebab-case of the leaderboard name.",
+            "schema": { "type": "string" },
+            "example": "club-2026"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/GameRequest" },
+              "example": {
+                "played_at": "2026-04-01T23:00:00Z",
+                "rounds": 2,
+                "leftover_points": 0,
+                "scores": [
+                  {
+                    "seat": "east",
+                    "rank": 1,
+                    "points": 52300,
+                    "penalty": 0,
+                    "uma": 30,
+                    "plus_minus_tenths": 630,
+                    "player": { "discord_uid": 123456789012345678, "discord_id": "riichifan" }
+                  },
+                  {
+                    "seat": "south",
+                    "rank": 2,
+                    "points": 38000,
+                    "penalty": 0,
+                    "uma": 10,
+                    "plus_minus_tenths": -200,
+                    "player": { "discord_id": "otherfan" }
+                  },
+                  {
+                    "seat": "west",
+                    "rank": 3,
+                    "points": 22000,
+                    "penalty": 0,
+                    "uma": -10,
+                    "plus_minus_tenths": -180,
+                    "player": { "discord_uid": 234567890123456789, "discord_id": "thirdfan" }
+                  },
+                  {
+                    "seat": "north",
+                    "rank": 4,
+                    "points": 7700,
+                    "penalty": 0,
+                    "uma": -30,
+                    "plus_minus_tenths": -250,
+                    "player": { "discord_id": "lastfan", "name": "Fourth Fan" }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Game recorded.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/GameCreated" }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed, or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SimpleError" },
+                "example": { "errors": { "detail": "Unauthorized" } }
+              }
+            }
+          },
+          "404": {
+            "description": "No leaderboard matches the slug.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SimpleError" },
+                "example": { "errors": { "detail": "Leaderboard not found" } }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed. `errors` maps field names to messages; per-score problems are nested under `scores` as a list of objects. Typical cases: score count not matching `player_count`, duplicate players in one game, missing `plus_minus_tenths`, or `rounds` not 1 or 2.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationError" },
+                "example": {
+                  "errors": {
+                    "player_count": ["must match the number of scores"],
+                    "scores": [{}, { "plus_minus_tenths": ["can't be blank"] }]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Server token from the `RINSHAN_API_TOKEN` secret."
+      }
+    },
+    "schemas": {
+      "GameRequest": {
+        "type": "object",
+        "required": ["played_at", "rounds", "scores"],
+        "additionalProperties": false,
+        "properties": {
+          "played_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the game ended, UTC."
+          },
+          "rounds": {
+            "type": "integer",
+            "enum": [1, 2],
+            "description": "1 = East-only (tonpuu), 2 = East-South (hanchan)."
+          },
+          "leftover_points": {
+            "type": "integer",
+            "default": 0,
+            "description": "Unaccounted points, if any."
+          },
+          "scores": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 4,
+            "description": "One entry per seat. Its length defines whether the game is sanma (3) or yonma (4); players must be unique.",
+            "items": { "$ref": "#/components/schemas/ScoreInput" }
+          }
+        }
+      },
+      "ScoreInput": {
+        "type": "object",
+        "required": ["points", "penalty", "plus_minus_tenths", "player"],
+        "additionalProperties": false,
+        "properties": {
+          "player": { "$ref": "#/components/schemas/PlayerInput" },
+          "seat": {
+            "type": "string",
+            "enum": ["east", "south", "west", "north"]
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Finishing place (1-indexed). Drives ratings."
+          },
+          "points": {
+            "type": "integer",
+            "description": "Final table points at game end."
+          },
+          "penalty": {
+            "type": "integer",
+            "default": 0,
+            "description": "Penalty points applied."
+          },
+          "uma": {
+            "type": "integer",
+            "default": 0,
+            "description": "Uma carried by the sheet (in points, half-points impossible)."
+          },
+          "plus_minus_tenths": {
+            "type": "integer",
+            "description": "Final score delta in tenths of a point (630 = +63.0). Authoritative for leaderboard rankings."
+          }
+        }
+      },
+      "PlayerInput": {
+        "type": "object",
+        "description": "Identity, matched against existing players by `discord_uid` first. At least one handle is required; `name` is only used when creating a new player.",
+        "minProperties": 1,
+        "additionalProperties": false,
+        "anyOf": [
+          { "required": ["discord_id"] },
+          { "required": ["discord_uid"] }
+        ],
+        "properties": {
+          "discord_id": {
+            "type": "string",
+            "description": "Discord handle (username), new or legacy style."
+          },
+          "discord_uid": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Discord snowflake; stable across renames."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name for newly created players."
+          }
+        }
+      },
+      "GameCreated": {
+        "type": "object",
+        "required": ["data"],
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "integer" },
+              "leaderboard_id": { "type": "integer" },
+              "player_count": { "type": "integer", "enum": [3, 4] },
+              "rounds": { "type": "integer", "enum": [1, 2] },
+              "leftover_points": { "type": "integer" },
+              "played_at": { "type": "string", "format": "date-time" },
+              "scores": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "integer" },
+                    "player_id": { "type": "integer" },
+                    "seat": { "type": "string" },
+                    "points": { "type": "integer" },
+                    "penalty": { "type": "integer" },
+                    "rank": { "type": "integer" },
+                    "uma": { "type": "integer" },
+                    "plus_minus_tenths": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "SimpleError": {
+        "type": "object",
+        "required": ["errors"],
+        "properties": {
+          "errors": {
+            "type": "object",
+            "properties": { "detail": { "type": "string" } }
+          }
+        }
+      },
+      "ValidationError": {
+        "type": "object",
+        "required": ["errors"],
+        "properties": {
+          "errors": {
+            "type": "object",
+            "description": "Field name to list of messages; score-level errors nest as a list of per-item objects aligned with the submitted `scores` array.",
+            "additionalProperties": true
+          }
+        }
+      }
+    }
+  }
+}
