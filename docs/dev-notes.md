@@ -81,10 +81,21 @@ controllers) and the LiveView `on_mount` hook, so the assign is uniform.
 
 Deferred to a later round: an `officer` role gating a web game-entry form.
 
+## Club admins
+
+Admin status is `Rinshan.Records.admin?/1` checking
+`config :rinshan, :club_admin_uids` against the player's snowflake -- the
+single choke point every future management gate should call, so swapping the
+source (e.g. to a DB column) later is a one-function diff. The list comes
+from the `CLUB_ADMIN_DISCORD_UIDS` env secret; no real snowflakes live in the
+repo (tests use the synthetic 101/102 from config/test.exs). Rows whose uid
+was never backfilled are not admins until that player signs in once, which
+is also how a row gets its snowflake in the first place.
+
 ## Display name self-edit
 
-Players can rename their own profile in place (`PlayerLive.Show`, gated on
-`current_player.id == player.id` server-side, not just in the template).
+Players -- and club admins, on any profile -- can rename in place
+(`PlayerLive.Show`; `can_manage?/2` gates template and events server-side).
 Deliberate non-features: no name history, no uniqueness check -- the snowflake
 is the identity and duplicate display names are resolved socially. The Sheets
 import never updates `name` on existing rows (`find_or_create_player` only

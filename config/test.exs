@@ -44,3 +44,6 @@ config :rinshan, :api_auth, token: "test-api-token"
 config :rinshan, :discord_oauth,
   client_id: "test-client-id",
   client_secret: "test-client-secret"
+
+# Synthetic club-admin snowflakes; real ones never leave the secret store.
+config :rinshan, :club_admin_uids, [101, 102]

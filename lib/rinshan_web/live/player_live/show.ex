@@ -62,7 +62,7 @@ defmodule RinshanWeb.PlayerLive.Show do
                   {@player.name}
                 </h1>
                 <button
-                  :if={@current_player && @current_player.id == @player.id}
+                  :if={@can_manage}
                   type="button"
                   id="edit-name-btn"
                   phx-click="edit-name"
@@ -155,7 +155,7 @@ defmodule RinshanWeb.PlayerLive.Show do
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, assign(socket, page_title: "Player", name_form: nil)}
+    {:ok, assign(socket, page_title: "Player", name_form: nil, can_manage: false)}
   end
 
   @impl true
@@ -180,6 +180,7 @@ defmodule RinshanWeb.PlayerLive.Show do
     }
 
     snapshot = Records.get_player_leaderboard_snapshot(player.id)
+    can_manage = can_manage?(socket.assigns.current_player, player)
 
     {:noreply,
      socket
@@ -187,6 +188,7 @@ defmodule RinshanWeb.PlayerLive.Show do
        page_title: "#{player.name} · Profile",
        player: player,
        name_form: nil,
+       can_manage: can_manage,
        table_size: table_size,
        trend_window: trend_window,
        stats: stats,
@@ -202,7 +204,7 @@ defmodule RinshanWeb.PlayerLive.Show do
 
   @impl true
   def handle_event("edit-name", _params, socket) do
-    if owner?(socket) do
+    if manage_name?(socket) do
       {:noreply, assign(socket, :name_form, name_form(socket.assigns.player))}
     else
       {:noreply, socket}
@@ -210,7 +212,7 @@ defmodule RinshanWeb.PlayerLive.Show do
   end
 
   def handle_event("validate-name", %{"player" => player_params}, socket) do
-    if owner?(socket) do
+    if manage_name?(socket) do
       changeset = Player.name_changeset(socket.assigns.player, player_params)
       {:noreply, assign(socket, :name_form, to_form(changeset, action: :validate))}
     else
@@ -219,7 +221,7 @@ defmodule RinshanWeb.PlayerLive.Show do
   end
 
   def handle_event("save-name", %{"player" => player_params}, socket) do
-    with true <- owner?(socket),
+    with true <- manage_name?(socket),
          {:ok, player} <- Records.rename_player(socket.assigns.player, player_params) do
       {:noreply,
        socket
@@ -248,8 +250,15 @@ defmodule RinshanWeb.PlayerLive.Show do
     |> to_form()
   end
 
-  defp owner?(%{assigns: %{current_player: %{id: id}, player: %{id: id}}}), do: true
-  defp owner?(_socket), do: false
+  # Single rename policy: you may edit your own display name, and club admins
+  # may edit anyone's. Authorization lives in the event gates; the template
+  # reads the precomputed @can_manage assign.
+  defp can_manage?(%{id: id}, %{id: id}), do: true
+  defp can_manage?(current_player, _target), do: Records.admin?(current_player)
+
+  defp manage_name?(socket) do
+    can_manage?(socket.assigns.current_player, socket.assigns.player)
+  end
 
   defp fetch_player!(id) when is_binary(id) do
     case Integer.parse(id) do

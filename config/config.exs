@@ -21,6 +21,9 @@ config :rinshan, Oban,
 config :rinshan,
   ecto_repos: [Rinshan.Repo],
   generators: [timestamp_type: :utc_datetime],
+  # Club-admin Discord snowflakes; populated at runtime from
+  # CLUB_ADMIN_DISCORD_UIDS (see docs/secrets.md). Empty means no admins.
+  club_admin_uids: [],
   site: %{
     data: %{
       links: %{

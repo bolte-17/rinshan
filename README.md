@@ -55,6 +55,8 @@ the public client ID):
 ```toml
 [env]
 DISCORD_CLIENT_SECRET = "your-app-secret"
+# optional, to exercise club-admin flows locally:
+# CLUB_ADMIN_DISCORD_UIDS = "101,102"
 ```
 
 Logins resolve to existing players only.

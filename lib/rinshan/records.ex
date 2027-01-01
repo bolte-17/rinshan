@@ -195,6 +195,21 @@ defmodule Rinshan.Records do
   end
 
   @doc """
+  Whether a player is a club admin, per the `:club_admin_uids` snowflake
+  list (set from `CLUB_ADMIN_DISCORD_UIDS`; see `docs/secrets.md`).
+
+  This is the single choke point for admin status: all authorization gates
+  go through it, so switching the source (e.g. to a column) later touches
+  only this function. Rows without a backfilled snowflake are never admins;
+  first Discord sign-in resolves that.
+  """
+  def admin?(%Player{discord_uid: uid}) when is_integer(uid) do
+    uid in Application.fetch_env!(:rinshan, :club_admin_uids)
+  end
+
+  def admin?(_player_or_nil), do: false
+
+  @doc """
   Creates a player.
 
   ## Examples

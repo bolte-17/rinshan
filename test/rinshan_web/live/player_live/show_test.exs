@@ -708,7 +708,27 @@ defmodule RinshanWeb.PlayerLive.ShowTest do
       assert Records.get_player!(p.id).name == "Good Name"
     end
 
-    test "signed-out visitors and other players get no edit affordance", %{conn: conn} do
+    test "club admins get the pencil on other players' profiles", %{conn: conn} do
+      admin = unique_player("Admin Ann", discord_uid: 101)
+      target = unique_player("Target Tom")
+
+      {:ok, view, _html} = live(signed_in(conn, admin), ~p"/players/#{target.id}")
+      assert has_element?(view, "#edit-name-btn")
+
+      view
+      |> element("#edit-name-btn")
+      |> render_click()
+
+      view
+      |> element("#rename-player-form")
+      |> render_submit(%{"player" => %{"name" => "Renamed Tom"}})
+
+      assert has_element?(view, "#player-name", "Renamed Tom")
+      assert Records.get_player!(target.id).name == "Renamed Tom"
+      assert Records.get_player!(admin.id).name == "Admin Ann"
+    end
+
+    test "non-admin visitors and other players get no edit affordance", %{conn: conn} do
       alice = unique_player("Alice Own")
 
       {:ok, anon_view, _} = live(conn, ~p"/players/#{alice.id}")

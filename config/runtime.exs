@@ -34,6 +34,24 @@ if config_env() in [:dev, :prod] do
     client_secret: System.get_env("DISCORD_CLIENT_SECRET")
 end
 
+# Club admins are identified by their Discord snowflake, kept out of the
+# repository entirely: an empty list (the default) grants nobody. A malformed
+# entry fails fast at boot rather than silently dropping privileges.
+if config_env() in [:dev, :prod] do
+  admin_uids =
+    System.get_env("CLUB_ADMIN_DISCORD_UIDS", "")
+    |> String.split(",", trim: true)
+    |> Enum.map(&String.trim/1)
+    |> Enum.map(fn raw ->
+      case Integer.parse(raw) do
+        {uid, ""} -> uid
+        _ -> raise "CLUB_ADMIN_DISCORD_UIDS must be comma-separated integers, got: #{raw}"
+      end
+    end)
+
+  config :rinshan, :club_admin_uids, admin_uids
+end
+
 # Google Sheets credentials: GOOGLE_SERVICE_ACCOUNT_JSON (the Fly secret in
 # prod) takes priority; dev additionally falls back to a gitignored key file.
 # With neither, GSS boots unconfigured and ImportWorker cancels jobs with a
