@@ -1,11 +1,32 @@
 This is a web application written using the Phoenix web framework.
 
+## Project rules
+
+Queen City Riichi's records site. Invariants that are easy to break by accident:
+
+- **Never render, log, or embed a player's `discord_id`, `discord_uid`, or
+  `paid_through`.** Public pages show `player.name` only. The only exceptions to this are a player viewing their _own_ information, or specific admin-only management tools.
+- **Game data flows one direction: sheets → database.** Imports are trusted
+  as-is unless plainly invalid, and nothing writes back to the sheet. Once a
+  row is in, **the database is the source of truth** -- re-imports must not
+  undo intentional edits (e.g. the importer never touches `players.name` on
+  existing rows).
+- **`Rinshan.Records.admin?/1` is the only way to ask who is a club admin**, and
+  the self-or-admin check on profiles is `PlayerLive.Show.can_manage?/2`. Never
+  compare snowflakes inline, and never add a real snowflake to a tracked file;
+  the allowlist comes from the `CLUB_ADMIN_DISCORD_UIDS` secret.
+- `docs/secrets.md` lists every runtime secret. If you add an env var, add a row
+  there in the same change.
+- `docs/dev-notes.md` holds non-obvious decisions, known limits, and open TODOs.
+  Read it before touching ratings, scoring, the Sheets importer, or Oban jobs,
+  and update it when a change invalidates an entry rather than letting it drift.
+
 ## Project guidelines
 
 - Use `mix precommit` alias when you are done with all changes and fix any pending issues
 - Never run `git commit` (or `git add`) unless explicitly asked in the current request. Finish work with changes staged or unstaged in the working tree so the user can review and create commits manually.
 
-- Use the already included and available `:req` (`Req`) library for HTTP requests, **avoid** `:httpoison`, `:tesla`, and `:httpc`. Req is included by default and is the preferred HTTP client for Phoenix apps
+- Use the included `:req` (`Req`) library for HTTP requests, **avoid** `:httpoison`, `:tesla`, and `:httpc`. Req is a direct dependency here (`mix.exs`) and the preferred HTTP client for Phoenix apps, but it is not guaranteed transitively, so do not assume a fresh clone will have it.
 
 ### Phoenix v1.8 guidelines
 

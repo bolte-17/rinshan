@@ -32,8 +32,6 @@ Deliberate compromises and known limits:
   leaderboard, not their global latest - season pages stay stable as the
   overall ratings move on. Game-card deltas always reflect the rating
   history at that point in time.
-* Dev database was backfilled 2026-12-31 (477 games / 1738 scores; second run
-  updates 0).
 
 ## Oban
 
@@ -68,39 +66,27 @@ with old `schema_migrations`). After reset, run seeds, then
 `mix rinshan.import_sheets` (or wait for the gated import tick) and
 `mix rinshan.refresh_ratings` only if you bypass the importer.
 
-## Discord sign-in
+## Identity & permissions
 
-`GET /auth/discord/new` -> Discord -> `GET /auth/discord/callback` resolves a
-player and stores only its id in the session. The snowflake wins; a handle match
-is limited to rows that have no `discord_uid` yet and backfills one, so each
-first login pins a player permanently and improves import fidelity for free.
-
-No player is created on a failed match, and no access token is stored: identity
-is read once. `RinshanWeb.Auth` is both the browser plug (`:current_player` for
-controllers) and the LiveView `on_mount` hook, so the assign is uniform.
-
-Deferred to a later round: an `officer` role gating a web game-entry form.
-
-## Club admins
-
-Admin status is `Rinshan.Records.admin?/1` checking
-`config :rinshan, :club_admin_uids` against the player's snowflake -- the
-single choke point every future management gate should call, so swapping the
-source (e.g. to a DB column) later is a one-function diff. The list comes
-from the `CLUB_ADMIN_DISCORD_UIDS` env secret; no real snowflakes live in the
-repo (tests use the synthetic 101/102 from config/test.exs). Rows whose uid
-was never backfilled are not admins until that player signs in once, which
-is also how a row gets its snowflake in the first place.
-
-## Display name self-edit
-
-Players -- and club admins, on any profile -- can rename in place
-(`PlayerLive.Show`; `can_manage?/2` gates template and events server-side).
-Deliberate non-features: no name history, no uniqueness check -- the snowflake
-is the identity and duplicate display names are resolved socially. The Sheets
-import never updates `name` on existing rows (`find_or_create_player` only
-sets it at creation), so edits survive re-imports and nothing writes back to
-the sheet.
+* Handle-based matching (Sheets import, submission API, Discord login) always
+  prefers `discord_uid`; a handle hit may only claim rows with
+  `discord_uid IS NULL` and backfills the snowflake. Consequence: a player's
+  first sign-in permanently pins their identity -- and club-admin rights hang
+  off that too, so a snowflake-listed admin whose row predates backfill only
+  gains powers after one login.
+* Club admins = a snowflake allowlist (`CLUB_ADMIN_DISCORD_UIDS` secret;
+  empty grants nobody, real values never live in the repo, tests use
+  synthetic 101/102). `Rinshan.Records.admin?/1` is the single choke point
+  every management gate calls, so swapping the source (e.g. to a column)
+  later is a one-function diff.
+* The Sheets import never writes `name` to existing rows -- it is set at
+  creation, then belongs to the player (self-service rename; no history, no
+  uniqueness checks: the snowflake is the identity, duplicate names are
+  resolved socially).
+* Login persists only the player id in the session cookie; no Discord access
+  or refresh token is ever stored, and failed identity matches never create
+  players.
+* Deferred: an `officer` role gating a web game-entry form.
 
 ## TODO: Compute/validate score totals when recording a game
 
@@ -109,6 +95,11 @@ the sheet.
 at minimum validate consistency (e.g. sum of final scores / leftover points).
 `Rinshan.Records.Scoring` (`review/4`, `uma_at/4`, `final_tenths/5`) is the
 source of those expectations.
+
+**Revisit if:** any second game-entry client appears (the deferred officer
+web form is the known candidate) -- trusting caller math is only safe while
+every submitter is one bot we control, so this should land *before* that form
+ships.
 
 ## TODO: Fractional split-uma is unrepresentable in the Score schema
 
@@ -127,8 +118,9 @@ recorded on tournament pages) are all defensible. Until then
 discrepancy, importers warn, and `scores.uma` stores the rounded int while
 `plus_minus_tenths` stays authoritative for rankings.
 
-Decide the convention (decimal column? uma-in-tenths? largest-remainder
-allocation?) before importing any sheet that pools fractionally.
+**Revisit if:** a sheet actually pools fractionally, or the floating-uma
+tournament rule ships -- then decide the convention (decimal column?
+uma-in-tenths? largest-remainder allocation?) before importing any such data.
 
 ## TODO: Re-audit the `Rinshan.Records.Scoring` public contract
 
@@ -148,6 +140,10 @@ Manual pass over `scoring.ex` before it becomes the validation core for
 * `order_results` collapses duplicate `player_key`s silently (last wins);
   fine for sheets (dups are rejected downstream by `record_game`) but
   worth a decision once `PerGame` lands.
+
+**Revisit if:** the strict `record_game`/API validation pass starts -- the
+`uma_at/4` semantics decision gates it, and the audit must happen before
+`Scoring` becomes the enforcement point rather than the advisory one.
 
 ## Predecessor Static Site
 
