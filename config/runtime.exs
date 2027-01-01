@@ -24,6 +24,16 @@ if token = System.get_env("RINSHAN_API_TOKEN") do
   config :rinshan, :api_auth, token: token
 end
 
+# Discord OAuth login: unset credentials hide the sign-in UI and make the
+# endpoints refuse the flow. Register the matching redirect URIs and set
+# prod secrets per docs/secrets.md; dev reads whatever the shell exports.
+# Guarded to dev/prod so `mix test` keeps its config/test.exs dummies.
+if config_env() in [:dev, :prod] do
+  config :rinshan, :discord_oauth,
+    client_id: System.get_env("DISCORD_CLIENT_ID"),
+    client_secret: System.get_env("DISCORD_CLIENT_SECRET")
+end
+
 # Google Sheets credentials: GOOGLE_SERVICE_ACCOUNT_JSON (the Fly secret in
 # prod) takes priority; dev additionally falls back to a gitignored key file.
 # With neither, GSS boots unconfigured and ImportWorker cancels jobs with a

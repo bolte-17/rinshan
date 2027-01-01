@@ -8,6 +8,7 @@ defmodule RinshanWeb.Router do
     plug :put_root_layout, html: {RinshanWeb.Layouts, :root}
     plug :protect_from_forgery
     plug :put_secure_browser_headers
+    plug RinshanWeb.Auth
   end
 
   pipeline :api do
@@ -19,10 +20,16 @@ defmodule RinshanWeb.Router do
 
     get "/", PageController, :home
 
-    live "/leaderboards", LeaderboardLive.Index, :index
-    live "/leaderboards/:leaderboard_slug", LeaderboardLive.Index, :index
+    get "/auth/discord/new", AuthController, :new
+    get "/auth/discord/callback", AuthController, :callback
+    delete "/auth/discord/delete", AuthController, :delete
 
-    live "/players/:id", PlayerLive.Show, :show
+    live_session :default, on_mount: {RinshanWeb.Auth, :fetch_current_player} do
+      live "/leaderboards", LeaderboardLive.Index, :index
+      live "/leaderboards/:leaderboard_slug", LeaderboardLive.Index, :index
+
+      live "/players/:id", PlayerLive.Show, :show
+    end
 
     for route <- RinshanWeb.StaticPages.routes() do
       get "/#{route}", PageController, :static_page,

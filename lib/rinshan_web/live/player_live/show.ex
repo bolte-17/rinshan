@@ -12,7 +12,7 @@ defmodule RinshanWeb.PlayerLive.Show do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash}>
+    <Layouts.app flash={@flash} current_player={@current_player}>
       <div class="max-w-3xl mx-auto py-4 space-y-8">
         <div>
           <.link

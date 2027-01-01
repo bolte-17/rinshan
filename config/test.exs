@@ -39,3 +39,8 @@ config :phoenix,
   sort_verified_routes_query_params: true
 
 config :rinshan, :api_auth, token: "test-api-token"
+
+# Discord OAuth dummies; tests stub the HTTP layer via :req_opts adapter.
+config :rinshan, :discord_oauth,
+  client_id: "test-client-id",
+  client_secret: "test-client-secret"

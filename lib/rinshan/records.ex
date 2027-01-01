@@ -143,6 +143,57 @@ defmodule Rinshan.Records do
   """
   def get_player!(id), do: Repo.get!(Player, id)
 
+  @doc "Gets a single player, returning `nil` when the id does not exist."
+  def get_player(id), do: Repo.get(Player, id)
+
+  @doc """
+  Resolves the player behind a Discord OAuth identity (see `Rinshan.Discord`).
+
+  Matches `discord_uid` first; the snowflake is stable across renames. Only
+  when no row carries it, falls back to the handle against `discord_id` --
+  restricted to rows that have no `discord_uid` yet, mirroring the game
+  import rules -- and backfills the snowflake into that row, so every
+  successful login permanently uid-pins one player. Handles are compared
+  after trim + downcase since registry values are bare lowercase usernames.
+
+  Returns `{:error, :not_found}` when neither step matches; callers must not
+  create players from failed logins.
+  """
+  def authenticate_player(discord_uid, username)
+      when is_integer(discord_uid) and is_binary(username) do
+    case Repo.get_by(Player, discord_uid: discord_uid) do
+      %Player{} = player ->
+        {:ok, player}
+
+      nil ->
+        handle = username |> String.trim() |> String.downcase()
+
+        case Repo.one(
+               from p in Player,
+                 where: is_nil(p.discord_uid) and p.discord_id == ^handle,
+                 limit: 1
+             ) do
+          nil -> {:error, :not_found}
+          player -> claim_uid(player, discord_uid)
+        end
+    end
+  end
+
+  defp claim_uid(%Player{} = player, discord_uid) do
+    case player |> Ecto.Changeset.change(discord_uid: discord_uid) |> Repo.update() do
+      {:ok, player} ->
+        {:ok, player}
+
+      {:error, _changeset} ->
+        # A concurrent login claimed the backfill (or the uid already lives
+        # on another row); the snowflake is authoritative either way.
+        case Repo.get_by(Player, discord_uid: discord_uid) do
+          nil -> {:error, :not_found}
+          player -> {:ok, player}
+        end
+    end
+  end
+
   @doc """
   Creates a player.
 

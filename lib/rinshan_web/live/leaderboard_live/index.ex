@@ -8,7 +8,7 @@ defmodule RinshanWeb.LeaderboardLive.Index do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash}>
+    <Layouts.app flash={@flash} current_player={@current_player}>
       <div class="container mx-auto prose prose-headings:font-normal prose-a:text-primary">
         <h1>Leaderboard</h1>
         You can find the current and previous seasonal leaderboards here.

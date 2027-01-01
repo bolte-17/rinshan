@@ -1,0 +1,4 @@
+# Committed project config: values every developer needs.
+# Machine-local secrets belong in mise.local.toml (gitignored, wins here).
+[env]
+DISCORD_CLIENT_ID = "1588400466520309892"

@@ -36,6 +36,7 @@ npm-debug.log
 /assets/node_modules/
 
 .env
+mise.local.toml
 config/google_api_keys
 opencode.jsonc
 config/secrets.prod.env

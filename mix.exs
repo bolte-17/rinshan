@@ -76,6 +76,7 @@ defmodule Rinshan.MixProject do
       {:html_entities, "~> 0.5.2"},
       {:recase, "~> 0.9.1"},
       {:elixir_google_spreadsheets, "~> 1.0.0"},
+      {:req, "~> 0.5"},
       {:tz, "~> 0.28"},
       {:openskill, "~> 1.0"},
       {:oban, "~> 2.24"}

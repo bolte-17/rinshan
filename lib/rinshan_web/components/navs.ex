@@ -4,6 +4,8 @@ defmodule RinshanWeb.Navs do
   use RinshanWeb, :html
   use Gettext, backend: RinshanWeb.Gettext
 
+  attr :current_player, :map, default: nil, doc: "the signed-in player, if any"
+
   def navbar(assigns) do
     ~H"""
     <div class="navbar text-primary">
@@ -28,6 +30,7 @@ defmodule RinshanWeb.Navs do
           <.nav_links
             id="nav-links-full"
             tabindex="-1"
+            current_player={@current_player}
             class="menu menu-sm dropdown-content bg-base-100 rounded-box z-1 mt-3 w-52 p-2 shadow"
           />
         </div>
@@ -36,15 +39,24 @@ defmodule RinshanWeb.Navs do
         </a>
       </div>
       <div class="navbar-end hidden lg:flex">
-        <.nav_links id="nav-links-menu" class="flex flex-column px-1 space-x-5 items-center" />
+        <.nav_links
+          id="nav-links-menu"
+          current_player={@current_player}
+          class="flex flex-column px-1 space-x-5 items-center"
+        />
       </div>
     </div>
     """
   end
 
+  attr :id, :string, default: nil
+  attr :class, :string, default: nil
+  attr :tabindex, :string, default: nil
+  attr :current_player, :map, default: nil
+
   defp nav_links(assigns) do
     ~H"""
-    <ul phx-hook=".ActiveLinks" {assigns_to_attributes(assigns)}>
+    <ul phx-hook=".ActiveLinks" {assigns_to_attributes(assigns, [:current_player])}>
       <li><.link navigate="/" class="link link-hover">Home</.link></li>
       <li>
         <.link navigate="/leaderboards" class="link link-hover">Leaderboard</.link>
@@ -59,6 +71,25 @@ defmodule RinshanWeb.Navs do
         <Components.social_link social="discord" class="link link-hover">
           Join&nbsp;Us
         </Components.social_link>
+      </li>
+      <li :if={@current_player}>
+        <.link navigate={~p"/players/#{@current_player.id}"} class="link link-hover">
+          {@current_player.name}
+        </.link>
+      </li>
+      <li :if={@current_player}>
+        <.link
+          href={~p"/auth/discord/delete"}
+          method="delete"
+          class="link link-hover whitespace-nowrap"
+        >
+          Sign out
+        </.link>
+      </li>
+      <li :if={!@current_player && Rinshan.Discord.configured?()}>
+        <.link href={~p"/auth/discord/new"} class="link link-hover whitespace-nowrap">
+          Sign in
+        </.link>
       </li>
     </ul>
     <script :type={Phoenix.LiveView.ColocatedHook} name=".ActiveLinks">

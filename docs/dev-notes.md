@@ -68,6 +68,21 @@ with old `schema_migrations`). After reset, run seeds, then
 `mix rinshan.import_sheets` (or wait for the gated import tick) and
 `mix rinshan.refresh_ratings` only if you bypass the importer.
 
+## Discord sign-in
+
+`GET /auth/discord/new` -> Discord -> `GET /auth/discord/callback` resolves a
+player and stores only its id in the session. The snowflake wins; a handle match
+is limited to rows that have no `discord_uid` yet and backfills one, so each
+first login pins a player permanently and improves import fidelity for free.
+
+No player is created on a failed match, and no access token is stored: identity
+is read once. `RinshanWeb.Auth` is both the browser plug (`:current_player` for
+controllers) and the LiveView `on_mount` hook, so the assign is uniform.
+
+Deliberately deferred to a later round: an `officer` role gating a web game-entry
+form, and letting players edit their own display name (the registry sheet stays
+authoritative until that exists).
+
 ## TODO: Compute/validate score totals when recording a game
 
 `Records.record_game` currently trusts caller-supplied `points`, `uma`, and

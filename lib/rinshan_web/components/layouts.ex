@@ -28,6 +28,8 @@ defmodule RinshanWeb.Layouts do
   """
   attr :flash, :map, required: true, doc: "the map of flash messages"
 
+  attr :current_player, :map, default: nil, doc: "the signed-in player, if any"
+
   attr :current_scope, :map,
     default: nil,
     doc: "the current [scope](https://phoenix.hexdocs.pm/scopes.html)"
@@ -38,7 +40,7 @@ defmodule RinshanWeb.Layouts do
     ~H"""
     <div class="flex flex-col min-h-screen">
       <div class="container mx-auto px-4 sm:px-8 lg:px-16 xl:px-24 flex-grow">
-        <Navs.navbar />
+        <Navs.navbar current_player={@current_player} />
 
         <main>
           <div class="mx-auto space-y-4">
