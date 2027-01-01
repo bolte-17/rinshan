@@ -190,6 +190,15 @@ custom classes must fully style the input
           ...
       <% end %>
 
+- **Never** reference module attributes with `@` inside a template. In HEEx, `@foo` means the `foo` **assign**, not a module attribute, so a module attribute used in a template silently reads as `nil`/KeyError. Expose module values through a function or an assign instead.
+
+      # WRONG in ~H: reads assigns, not @some_constant
+      <span title={@some_constant}>
+
+      # RIGHT
+      defp some_constant, do: @some_constant
+      <span title={some_constant()}>
+
 - HEEx require special tag annotation if you want to insert literal curly's like `{` or `}`. If you want to show a textual code snippet on the page in a `<pre>` or `<code>` block you *must* annotate the parent tag with `phx-no-curly-interpolation`:
 
       <code phx-no-curly-interpolation>

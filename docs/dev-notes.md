@@ -52,6 +52,41 @@ Deliberate compromises and known limits:
   tooltip (`#rating-help-{pc}`) -- deliberately not on /ruleset, which is for
   normative play rules; the rating is informational, nobody needs it to play.
 
+## Agent & shell workflow gotchas
+
+- **Non-interactive shells have no mise env.** `runtime.exs` features keyed on
+  env vars (`DISCORD_CLIENT_*`, `CLUB_ADMIN_DISCORD_UIDS`,
+  `GOOGLE_SERVICE_ACCOUNT_JSON`) silently read empty from agent shells,
+  `sh -c`, or terminals opened before `.zshrc` activation ran -- tool shims
+  resolve Elixir fine but export nothing. Verify config with
+  `mise exec -- mix run -e ...`; devs seeing a hidden sign-in link should
+  check `mise env | grep DISCORD` and re-`cd` after editing `mise.local.toml`.
+- **Query data through Ecto, not `psql`.** Direct `psql` with `config/dev.exs`
+  credentials can fail auth even while the app connects fine; `mix run -e` /
+  `iex -S mix` always hit the right Repo with the right settings.
+- **Fly GitHub auto-deploy is disabled on purpose** (`flyctl deployments
+  source update -a rinshan --auto-deploy=false`): the webhook release builds a
+  clean clone without the gitignored service-account file and crashes at
+  `generate_build_requirements`. `fly-deploy.yml` is the only deploy path.
+  **Revisit if** the build stops needing repo-local secrets -- until then
+  don't re-enable it in the Fly dashboard.
+
+## LiveViewTest / LazyHTML quirks
+
+Hit while writing this suite; revisit/cull if it stops matching how the tests
+are actually written (older tests mostly avoided `LazyHTML` directly).
+
+- `assert_redirect` comes from `Phoenix.LiveViewTest` and expects a *view*;
+  for controller `conn` redirects assert `conn.status == 302` plus the
+  `location` header instead.
+- `LazyHTML.filter/2` matches only root-level nodes -- deep id lookups need
+  `LazyHTML.query_by_id` (what `has_element?` uses internally); `#id` filters
+  silently return nothing.
+- No `:nth-child` support; `has_element?` with a text argument is unreliable
+  on multi-match selectors -- scope the selector to a single element first.
+- Assertions run against rendered HTML, so apostrophes are escaped: match
+  `can&#39;t be blank`, not `can't be blank`.
+
 ## Oban
 
 Added 2026-12-31 for rating cascade jobs (`RefreshWorker`, queue
