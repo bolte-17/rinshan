@@ -11,7 +11,7 @@ Values live in the write-only secret stores below, never in the repository.
 | `DISCORD_CLIENT_SECRET` | Fly (`rinshan`) | Discord OAuth app secret, exchanged for the login code |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | Fly (`rinshan`) | GCP service account JSON used to read the leaderboard Sheets |
 | `CLUB_ADMIN_DISCORD_UIDS` | Fly (`rinshan`) | Comma-separated Discord snowflakes granted club-admin rights; empty grants nobody |
-| `FLY_API_TOKEN` | GitHub repository secret | Fly token used by the "Fly Deploy" workflow |
+| `FLY_API_TOKEN` | GitHub repository secret | Fly token used by the "CI" workflow's deploy job |
 
 ## Local Secrets
 

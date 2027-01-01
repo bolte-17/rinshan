@@ -1,0 +1,104 @@
+# CI gates the Fly deploy: push to main runs the checks first, and `deploy` only
+# runs if they pass. Pull requests get the same checks without a deploy.
+
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  # Checks on demand; the deploy job is gated on `push` to main, so this never
+  # deploys.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  markdown:
+    name: Markdown lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      # Rules come from .markdownlint.jsonc (and priv/static_pages/ via
+      # "extends"), so no `config` input is needed here. No `#deps/**` ignore is
+      # either: this job never runs `mix deps.get`, so only tracked *.md exist.
+      - uses: DavidAnson/markdownlint-cli2-action@v25
+        with:
+          globs: "**/*.md"
+
+  elixir:
+    name: Compile, format, test, dialyze
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MIX_ENV: test
+    services:
+      postgres:
+        # 18.x, matching the `postgres 18.1` line in .tool-versions; config/test.exs
+        # expects the postgres/example credentials below.
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: example
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: erlef/setup-beam@v1
+        id: beam
+        with:
+          version-file: .tool-versions
+          version-type: strict
+
+      - uses: actions/cache@v6
+        with:
+          # _build holds the Dialyzer project PLT (dialyxir_erlang-*.plt);
+          # ~/.mix holds the shared core Erlang/Elixir PLTs that make a cold run
+          # cost ~2 minutes instead of ~10.
+          path: |
+            deps
+            _build
+            ~/.mix
+          key: mix-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
+          restore-keys: |
+            mix-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-
+
+      - run: mix deps.get
+
+      - run: mix deps.unlock --check-unused
+
+      - run: mix format --check-formatted
+
+      - run: mix compile --warnings-as-errors
+
+      # The `test` alias creates/migrates the database first (mix.exs aliases).
+      - run: mix test
+
+      # Same command as `mix lint`'s second half; needs plt_add_apps in mix.exs
+      # or Mix/ExUnit calls are reported as unknown functions.
+      - run: mix dialyzer --quiet-with-result
+
+  deploy:
+    name: Deploy app
+    needs: [markdown, elixir]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: deploy-group # ensure only one deploy runs at a time
+    steps:
+      - uses: actions/checkout@v7
+      - uses: superfly/flyctl-actions/setup-flyctl@1.5
+      - run: flyctl deploy --remote-only
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

@@ -85,6 +85,7 @@ mix rinshan.refresh_ratings    # manual OpenSkill recompute
 ## Deployment
 
 Pushing to `main` triggers the GitHub Actions workflow
-(`.github/workflows/fly-deploy.yml`), which builds the release image and
-deploys to the `rinshan` Fly app. Production secrets live in `flyctl secrets`;
+(`.github/workflows/ci.yml`), which runs the markdown and Elixir checks and only
+then deploys to the `rinshan` Fly app. Before pushing, `mix lint` runs the same
+Elixir checks locally. Production secrets live in `flyctl secrets`;
 see `docs/secrets.md`.

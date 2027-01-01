@@ -67,7 +67,8 @@ Deliberate compromises and known limits:
 - **Fly GitHub auto-deploy is disabled on purpose** (`flyctl deployments
   source update -a rinshan --auto-deploy=false`): the webhook release builds a
   clean clone without the gitignored service-account file and crashes at
-  `generate_build_requirements`. `fly-deploy.yml` is the only deploy path.
+  `generate_build_requirements`. `.github/workflows/ci.yml` is the only deploy
+  path.
   **Revisit if** the build stops needing repo-local secrets -- until then
   don't re-enable it in the Fly dashboard.
 - **`erl -eval` writes `erl_crash.dump` into the working directory** when the
@@ -118,8 +119,9 @@ where:
   is reachable through `mix lint` (alias of `precommit` + `dialyzer`) rather than
   being part of `mix precommit` itself. `mix lint` must be listed in
   `preferred_envs`, since Mix resolves the environment from the top-level task
-  name only and nested alias tasks are not re-resolved. `mix dialyzer --format
-  github` emits annotations for Actions if we ever want it in CI.
+  name only and nested alias tasks are not re-resolved. CI runs the same steps,
+  so `mix dialyzer --format github` is available when warnings need to show up
+  inline on the run.
 - **Revisit if** Elixir starts validating remote types: Dialyzer's remaining
   value is then the cross-module callgraph (the `spreadsheet_data` case under
   "GSS's loose row type"), not the `unknown_type` class.
@@ -198,6 +200,21 @@ machine dies first. Zero-traffic days import nothing, consistent with
 nothing being read. Ungated `ImportWorker` inserts and the
 `mix rinshan.import_sheets` task force immediate runs. The `imports`
 queue is concurrency 1, so runs never overlap on a node.
+
+## CI and deploy gating
+
+`.github/workflows/ci.yml` runs the markdown and Elixir checks, then deploys.
+
+- The deploy job lives in the **same workflow file** as the checks: `needs:`
+  cannot reference another workflow's job. **Revisit if** CI is ever split into
+  separate `ci.yml` / `deploy.yml` files -- a failing check would then no longer
+  block a deploy, and the gate has to move to branch protection instead.
+- The cache covers `deps`, `_build`, and `~/.mix`. `_build` holds the project
+  Dialyzer PLT and `~/.mix` the shared core Erlang/Elixir PLTs; drop either and
+  every run pays the ~2 minute PLT build again.
+- The Postgres service's `POSTGRES_PASSWORD: example` is not arbitrary: it matches
+  the credentials hardcoded in `config/test.exs`, which is what the tests actually
+  connect with.
 
 ## Migrations & Fly deployment
 
