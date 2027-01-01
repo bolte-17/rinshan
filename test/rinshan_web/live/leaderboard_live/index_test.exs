@@ -106,6 +106,52 @@ defmodule RinshanWeb.LeaderboardLive.IndexTest do
            )
   end
 
+  test "final score tooltips break down raw, oka/uma, and chombo terms", %{conn: conn} do
+    leaderboard = RecordsFixtures.leaderboard_fixture(%{name: "Club 2026", year: 2026})
+
+    {:ok, game} =
+      Records.record_game(leaderboard, %{
+        played_at: ~U[2026-04-01 19:00:00Z],
+        rounds: 2,
+        scores: [
+          # raw 13.3 plus 30.0 oka/uma
+          Map.merge(score("tip-first", 1, :east, 43_300, 433), %{uma: 30}),
+          # exactly two terms, so the -15.0 tail is the uma, not a chombo
+          Map.merge(score("tip-second", 2, :south, 20_000, -250), %{uma: -15}),
+          # zero uma keeps its term so a chombo always sits third
+          Map.merge(score("tip-chombo", 3, :west, 36_300, -37), %{penalty: -10}),
+          # raw only, no adjustments: no tooltip
+          score("tip-plain", 4, :north, 20_000, -100)
+        ]
+      })
+
+    {:ok, view, _html} = live(conn, ~p"/leaderboards/#{Recase.to_kebab(leaderboard.name)}")
+    ids = Map.new(game.scores, &{&1.player.discord_id, &1.player_id})
+    rendered = render(view)
+
+    tooltip = fn tag ->
+      LazyHTML.from_fragment(rendered)
+      |> LazyHTML.query_by_id("game-#{game.id}-player-#{ids[tag]}-final")
+      |> LazyHTML.attribute("title")
+      |> List.first()
+    end
+
+    assert tooltip.("tip-first") == "13.3 + 30.0"
+    assert tooltip.("tip-second") == "-10.0 - 15.0"
+    assert tooltip.("tip-chombo") == "6.3 + 0.0 - 10.0"
+    assert tooltip.("tip-plain") == nil
+
+    assert has_element?(
+             view,
+             "#game-#{game.id}-player-#{ids["tip-second"]}-final.decoration-dotted"
+           )
+
+    refute has_element?(
+             view,
+             "#game-#{game.id}-player-#{ids["tip-plain"]}-final.decoration-dotted"
+           )
+  end
+
   test "players without rated games show the unrated placeholder", %{conn: conn} do
     leaderboard = RecordsFixtures.leaderboard_fixture(%{name: "Friendly 2026", year: 2026})
 

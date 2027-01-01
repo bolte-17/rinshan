@@ -61,7 +61,16 @@ defmodule RinshanWeb.GameLive.Components do
               <% end %>
             </span>
             <span class="flex-grow text-right tabular-nums">{score.points}</span>
-            <span class="w-8 shrink-0 text-right tabular-nums">{score.plus_minus_tenths / 10.0}</span>
+            <span
+              id={"game-#{@game.id}-player-#{score.player_id}-final"}
+              class={[
+                "w-8 shrink-0 text-right tabular-nums",
+                tooltip_class(score_breakdown(score))
+              ]}
+              title={score_breakdown(score)}
+            >
+              {score.plus_minus_tenths / 10.0}
+            </span>
           </div>
         </div>
       </div>
@@ -72,6 +81,37 @@ defmodule RinshanWeb.GameLive.Components do
   defp highlighted?(score, highlight_player_id) do
     not is_nil(highlight_player_id) and score.player_id == highlight_player_id
   end
+
+  # Additive breakdown of the shown final: raw before oka/uma, then the
+  # applied oka/uma, then the chombo penalty. The uma term is always
+  # included, even as 0.0, so a two-term string is always raw + uma and
+  # can never be mistaken for one ending in a chombo penalty; a zero
+  # chombo is hidden. Raw is derived from the final so the terms always
+  # sum to the displayed number.
+  defp score_breakdown(%{uma: uma, penalty: penalty} = score) do
+    uma = uma || 0
+    penalty = penalty || 0
+
+    if uma == 0 and penalty == 0 do
+      nil
+    else
+      raw = score.plus_minus_tenths / 10.0 - uma - penalty
+      terms = if(penalty == 0, do: [raw, uma], else: [raw, uma, penalty])
+      join_terms(terms)
+    end
+  end
+
+  defp join_terms([first | rest]) do
+    Enum.reduce(rest, fmt(first), fn term, acc ->
+      acc <> if(term < 0, do: " - ", else: " + ") <> fmt(abs(term))
+    end)
+  end
+
+  defp fmt(term) when is_integer(term), do: fmt(term * 1.0)
+  defp fmt(term) when is_float(term), do: Float.to_string(Float.round(term, 1))
+
+  defp tooltip_class(nil), do: nil
+  defp tooltip_class(_text), do: "underline decoration-dotted underline-offset-4 cursor-help"
 
   defp skill_delta_class(delta) when delta > 0, do: "text-success"
   defp skill_delta_class(delta) when delta < 0, do: "text-error"
