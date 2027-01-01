@@ -231,6 +231,20 @@ defmodule Rinshan.Records do
   end
 
   @doc """
+  Overwrites a player's self-editable display name.
+
+  Returns `{:error, %Ecto.Changeset{}}` when the trimmed name is blank or
+  outside `Rinshan.Records.Player`'s length bounds. No name history is kept:
+  the snowflake, not the name, is the logical identity, and duplicate
+  display names are a human reconciliation problem rather than a schema one.
+  """
+  def rename_player(%Player{} = player, attrs) do
+    player
+    |> Player.name_changeset(attrs)
+    |> Repo.update()
+  end
+
+  @doc """
   Deletes a player.
 
   ## Examples

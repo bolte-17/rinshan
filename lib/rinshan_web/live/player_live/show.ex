@@ -23,10 +23,56 @@ defmodule RinshanWeb.PlayerLive.Show do
             <span>Back to leaderboards</span>
           </.link>
 
-          <div class="mt-4 flex flex-wrap items-center justify-between gap-4">
-            <h1 id="player-name" class="text-3xl sm:text-4xl font-bold tracking-tight">
-              {@player.name}
-            </h1>
+          <div class="mt-4 flex flex-wrap items-start justify-between gap-4">
+            <%= if @name_form do %>
+              <.form
+                for={@name_form}
+                id="rename-player-form"
+                phx-change="validate-name"
+                phx-submit="save-name"
+              >
+                <div class="flex flex-wrap items-center gap-2">
+                  <.input
+                    field={@name_form[:name]}
+                    type="text"
+                    id="player-name-input"
+                    phx-hook=".FocusNameInput"
+                    phx-keydown="cancel-name"
+                    phx-key="escape"
+                    autocomplete="off"
+                    maxlength={Player.name_max_length()}
+                    class="input input-ghost w-56 sm:w-72 text-2xl sm:text-3xl font-bold tracking-tight px-2"
+                  />
+                  <button type="submit" id="save-name-btn" class="btn btn-primary btn-sm">
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    id="cancel-name-btn"
+                    phx-click="cancel-name"
+                    class="btn btn-ghost btn-sm"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </.form>
+            <% else %>
+              <div class="flex min-w-0 items-center gap-2.5">
+                <h1 id="player-name" class="text-3xl sm:text-4xl font-bold tracking-tight">
+                  {@player.name}
+                </h1>
+                <button
+                  :if={@current_player && @current_player.id == @player.id}
+                  type="button"
+                  id="edit-name-btn"
+                  phx-click="edit-name"
+                  aria-label="Edit display name"
+                  class="shrink-0 text-base-content/40 transition-colors hover:text-primary"
+                >
+                  <.icon name="hero-pencil-square" class="size-5" />
+                </button>
+              </div>
+            <% end %>
             <div class="join" role="group" aria-label="Table size">
               <.link
                 :for={pc <- [4, 3]}
@@ -96,13 +142,20 @@ defmodule RinshanWeb.PlayerLive.Show do
           </div>
         </section>
       </div>
+      <script :type={Phoenix.LiveView.ColocatedHook} name=".FocusNameInput">
+        export default {
+          mounted() {
+            this.el.focus()
+          }
+        }
+      </script>
     </Layouts.app>
     """
   end
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, assign(socket, page_title: "Player")}
+    {:ok, assign(socket, page_title: "Player", name_form: nil)}
   end
 
   @impl true
@@ -133,16 +186,70 @@ defmodule RinshanWeb.PlayerLive.Show do
      |> assign(
        page_title: "#{player.name} · Profile",
        player: player,
+       name_form: nil,
        table_size: table_size,
        trend_window: trend_window,
        stats: stats,
        rating: ratings[table_size],
+       ratings: ratings,
+       snapshot: snapshot,
        history: Ratings.rating_history(player.id, table_size),
        trend_points: build_trend_points(trend_games, player.id),
        meta_tags: build_meta_tags(player, ratings, snapshot)
      )
      |> stream(:games, games, reset: true)}
   end
+
+  @impl true
+  def handle_event("edit-name", _params, socket) do
+    if owner?(socket) do
+      {:noreply, assign(socket, :name_form, name_form(socket.assigns.player))}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("validate-name", %{"player" => player_params}, socket) do
+    if owner?(socket) do
+      changeset = Player.name_changeset(socket.assigns.player, player_params)
+      {:noreply, assign(socket, :name_form, to_form(changeset, action: :validate))}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("save-name", %{"player" => player_params}, socket) do
+    with true <- owner?(socket),
+         {:ok, player} <- Records.rename_player(socket.assigns.player, player_params) do
+      {:noreply,
+       socket
+       |> assign(
+         player: player,
+         page_title: "#{player.name} · Profile",
+         name_form: nil,
+         meta_tags: build_meta_tags(player, socket.assigns.ratings, socket.assigns.snapshot)
+       )}
+    else
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:noreply, assign(socket, :name_form, to_form(changeset, action: :validate))}
+
+      false ->
+        {:noreply, socket}
+    end
+  end
+
+  def handle_event("cancel-name", _params, socket) do
+    {:noreply, assign(socket, :name_form, nil)}
+  end
+
+  defp name_form(player) do
+    player
+    |> Player.name_changeset(%{name: player.name})
+    |> to_form()
+  end
+
+  defp owner?(%{assigns: %{current_player: %{id: id}, player: %{id: id}}}), do: true
+  defp owner?(_socket), do: false
 
   defp fetch_player!(id) when is_binary(id) do
     case Integer.parse(id) do

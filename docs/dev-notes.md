@@ -79,9 +79,17 @@ No player is created on a failed match, and no access token is stored: identity
 is read once. `RinshanWeb.Auth` is both the browser plug (`:current_player` for
 controllers) and the LiveView `on_mount` hook, so the assign is uniform.
 
-Deliberately deferred to a later round: an `officer` role gating a web game-entry
-form, and letting players edit their own display name (the registry sheet stays
-authoritative until that exists).
+Deferred to a later round: an `officer` role gating a web game-entry form.
+
+## Display name self-edit
+
+Players can rename their own profile in place (`PlayerLive.Show`, gated on
+`current_player.id == player.id` server-side, not just in the template).
+Deliberate non-features: no name history, no uniqueness check -- the snowflake
+is the identity and duplicate display names are resolved socially. The Sheets
+import never updates `name` on existing rows (`find_or_create_player` only
+sets it at creation), so edits survive re-imports and nothing writes back to
+the sheet.
 
 ## TODO: Compute/validate score totals when recording a game
 

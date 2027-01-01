@@ -643,4 +643,103 @@ defmodule RinshanWeb.PlayerLive.ShowTest do
     assert_raise Ecto.NoResultsError, fn -> get(conn, "/players/-5") end
     assert_raise Ecto.NoResultsError, fn -> live(conn, "/players/abc") end
   end
+
+  describe "display name editing" do
+    defp signed_in(conn, player), do: init_test_session(conn, %{"player_id" => player.id})
+
+    defp og_title(html) do
+      html
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.filter("meta[property='og:title']")
+      |> LazyHTML.attribute("content")
+      |> List.first()
+    end
+
+    test "owner renames in place with trimming", %{conn: conn} do
+      p = unique_player("Before Name")
+      {:ok, view, _html} = live(signed_in(conn, p), ~p"/players/#{p.id}")
+
+      assert has_element?(view, "#edit-name-btn")
+
+      view
+      |> element("#edit-name-btn")
+      |> render_click()
+
+      assert has_element?(view, "#player-name-input")
+
+      view
+      |> element("#rename-player-form")
+      |> render_submit(%{"player" => %{"name" => "  After Name  "}})
+
+      assert has_element?(view, "#player-name", "After Name")
+      refute has_element?(view, "#player-name-input")
+      assert Records.get_player!(p.id).name == "After Name"
+    end
+
+    test "cancel exits edit mode without touching the name", %{conn: conn} do
+      p = unique_player("Steady Name")
+      {:ok, view, _html} = live(signed_in(conn, p), ~p"/players/#{p.id}")
+
+      view |> element("#edit-name-btn") |> render_click()
+      view |> element("#cancel-name-btn") |> render_click()
+
+      assert has_element?(view, "#player-name", "Steady Name")
+      refute has_element?(view, "#player-name-input")
+      assert Records.get_player!(p.id).name == "Steady Name"
+    end
+
+    test "invalid names show inline errors and stay editable", %{conn: conn} do
+      p = unique_player("Good Name")
+      {:ok, view, _html} = live(signed_in(conn, p), ~p"/players/#{p.id}")
+
+      view |> element("#edit-name-btn") |> render_click()
+
+      too_short =
+        view |> element("#rename-player-form") |> render_submit(%{"player" => %{"name" => "x"}})
+
+      assert too_short =~ "at least 2 character(s)"
+
+      blank =
+        view |> element("#rename-player-form") |> render_submit(%{"player" => %{"name" => "   "}})
+
+      assert blank =~ "can&#39;t be blank"
+
+      assert has_element?(view, "#player-name-input")
+      assert Records.get_player!(p.id).name == "Good Name"
+    end
+
+    test "signed-out visitors and other players get no edit affordance", %{conn: conn} do
+      alice = unique_player("Alice Own")
+
+      {:ok, anon_view, _} = live(conn, ~p"/players/#{alice.id}")
+      refute has_element?(anon_view, "#edit-name-btn")
+
+      {:ok, bob_view, _} =
+        live(signed_in(conn, unique_player("Bob Other")), ~p"/players/#{alice.id}")
+
+      refute has_element?(bob_view, "#edit-name-btn")
+
+      # server-side gates hold even without the UI
+      bob_view |> render_click("edit-name")
+      refute has_element?(bob_view, "#player-name-input")
+
+      bob_view |> render_click("save-name", %{"player" => %{"name" => "pwned"}})
+      refute has_element?(bob_view, "#player-name-input")
+      assert Records.get_player!(alice.id).name == "Alice Own"
+    end
+
+    test "rename refreshes og:title on the next page load", %{conn: conn} do
+      p = unique_player("Meta Before")
+      {:ok, view, _html} = live(signed_in(conn, p), ~p"/players/#{p.id}")
+
+      view |> element("#edit-name-btn") |> render_click()
+
+      view
+      |> element("#rename-player-form")
+      |> render_submit(%{"player" => %{"name" => "Meta After"}})
+
+      {:ok, _reloaded, html} = live(signed_in(conn, p), ~p"/players/#{p.id}")
+      assert og_title(html) == "Meta After"
+    end
+  end
 end

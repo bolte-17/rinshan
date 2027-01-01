@@ -84,7 +84,5 @@ mix rinshan.refresh_ratings    # manual OpenSkill recompute
 
 Pushing to `main` triggers the GitHub Actions workflow
 (`.github/workflows/fly-deploy.yml`), which builds the release image and
-deploys to the `rinshan` Fly app. Fly's own GitHub auto-deploy is disabled —
-the workflow is the only deploy path. Production secrets (`DATABASE_URL`,
-`SECRET_KEY_BASE`, `RINSHAN_API_TOKEN`, `GOOGLE_SERVICE_ACCOUNT_JSON`,
-`DISCORD_CLIENT_*`) live in `flyctl secrets`; see `docs/secrets.md`.
+deploys to the `rinshan` Fly app. Production secrets live in `flyctl secrets`;
+see `docs/secrets.md`.
