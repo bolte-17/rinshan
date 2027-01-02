@@ -157,7 +157,7 @@ defmodule RinshanWeb.Navs do
       <nav class="grid grid-flow-col gap-4 text-base">
         <.link navigate={~p"/events"} class="link link-hover">{gettext("Events")}</.link>
         <.link navigate={~p"/membership"} class="link link-hover">{gettext("Membership")}</.link>
-        <.link navigate={~p"/events"} class="link link-hover">{gettext("Join Us")}</.link>
+        <Components.social_link social="discord">{gettext("Join Us")}</Components.social_link>
       </nav>
       <nav class="grid grid-flow-col gap-4 text-2xl">
         <.link
