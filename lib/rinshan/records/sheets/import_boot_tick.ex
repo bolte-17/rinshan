@@ -3,16 +3,17 @@ defmodule Rinshan.Records.Sheets.ImportBootTick do
   Enqueues one gated `Rinshan.Records.Sheets.ImportWorker` tick shortly
   after each application boot.
 
-  Fly autostop only counts proxy-visible connections: background work and
-  brief page bounces leave the machine asleep well before the next
-  `*/15` cron boundary. This task makes **every wake** count - the first
-  visitor of the day triggers boot, and the import runs ~15s later
-  without depending on a wall-clock minute.
+  Fly autostop only counts proxy-visible connections: a chain row gone due
+  during downtime already executes seconds after any boot or resume, but
+  this task covers the gap where **no chain row exists** — first deploy,
+  a discarded-then-pruned chain, or a manual `Oban` table poke. Every boot
+  unconditionally seeds one, and the unique key folds it into a pending
+  chain if one turned out to exist.
 
-  The inserted job is gated (skips when the current cycle — since 6pm
-  Eastern — already completed), scheduled 15s out, and deduplicated
-  within a short window, so restart loops and boot storms collapse to
-  one tick. It is skipped
+  The inserted job is gated (skips when the last completed import is
+  within `ImportWorker.refresh_window_seconds/0`), scheduled 15s out, and
+  deduplicated within a short window, so restart loops and boot storms
+  collapse to one tick. It is skipped
   entirely under Oban's `:testing` mode (i.e. the test environment) and
   can be silenced with `config :rinshan, :boot_import_tick, false`.
 
@@ -43,7 +44,7 @@ defmodule Rinshan.Records.Sheets.ImportBootTick do
       rescue
         error ->
           # a cold-repo race or transient DB blip must never take the app
-          # down; the cron tick and future boots still cover the import
+          # down; the nightly floor call and future boots still cover it
           Logger.warning("[Sheets.Import] boot tick failed: #{inspect(error)}")
           :ok
       end

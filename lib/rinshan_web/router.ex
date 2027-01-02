@@ -42,6 +42,7 @@ defmodule RinshanWeb.Router do
     pipe_through [:api, RinshanWeb.Plugs.APIAuth]
 
     post "/leaderboards/:leaderboard_slug/games", GameController, :create
+    post "/imports", ImportController, :create
   end
 
   # Enable LiveDashboard in development

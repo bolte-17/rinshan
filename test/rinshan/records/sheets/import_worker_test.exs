@@ -2,6 +2,8 @@ defmodule Rinshan.Records.Sheets.ImportWorkerTest do
   use Rinshan.DataCase
   use Oban.Testing, repo: Rinshan.Repo
 
+  import Ecto.Query
+
   alias Oban.Job
   alias Rinshan.Records
   alias Rinshan.Records.Game
@@ -11,12 +13,13 @@ defmodule Rinshan.Records.Sheets.ImportWorkerTest do
 
   @worker_name "Rinshan.Records.Sheets.ImportWorker"
 
-  defp completed_job(%DateTime{} = completed_at) do
+  defp completed_job(%DateTime{} = completed_at, meta \\ %{}) do
     %Job{
       worker: @worker_name,
       queue: "imports",
       state: "completed",
       args: %{"gated" => true},
+      meta: meta,
       completed_at: DateTime.truncate(completed_at, :microsecond)
     }
     |> Repo.insert!()
@@ -33,37 +36,38 @@ defmodule Rinshan.Records.Sheets.ImportWorkerTest do
     Application.put_env(:elixir_google_spreadsheets, :token_generator, value)
   end
 
-  describe "completed_this_cycle?/1" do
-    test "marks runs since the last 6pm Eastern as done" do
-      # now = Jul 4 02:00Z = Jul 3 22:00 EDT -> boundary Jul 3 18:00 EDT (22:00Z)
+  describe "fresh?/1" do
+    test "a completed run inside the window counts as fresh" do
       now = ~U[2026-07-04 02:00:00.000000Z]
 
-      refute ImportWorker.completed_this_cycle?(now)
+      refute ImportWorker.fresh?(now)
 
-      completed_job(~U[2026-07-04 01:00:00.000000Z])
-      assert ImportWorker.completed_this_cycle?(now)
+      completed_job(DateTime.add(now, -600, :second))
+      assert ImportWorker.fresh?(now)
     end
 
-    test "an afternoon run holds the gate closed until the 6pm rollover" do
-      # now = Jul 4 16:00Z = Jul 4 12:00 EDT -> still the Jul 3 18:00 cycle
-      now = ~U[2026-07-04 16:00:00.000000Z]
+    test "runs outside the window do not count" do
+      now = ~U[2026-07-04 02:00:00.000000Z]
+      w = ImportWorker.refresh_window_seconds()
 
-      # an 11am EDT import counts against the current cycle...
-      completed_job(~U[2026-07-04 15:00:00.000000Z])
-      assert ImportWorker.completed_this_cycle?(now)
+      completed_job(DateTime.add(now, -4 * w, :second))
+      refute ImportWorker.fresh?(now)
 
-      # ...but a run from yesterday afternoon (pre-rollover) does not
-      Repo.delete_all(Job)
-      completed_job(~U[2026-07-03 21:00:00.000000Z])
-      refute ImportWorker.completed_this_cycle?(now)
+      completed_job(DateTime.add(now, -(w + 1), :second))
+      refute ImportWorker.fresh?(now)
+
+      completed_job(DateTime.add(now, -(w - 1), :second))
+      assert ImportWorker.fresh?(now)
     end
 
-    test "runs before the current 6pm Eastern boundary do not count" do
+    test "skip-completions do not count, so the chain never self-freezes" do
       now = ~U[2026-07-04 02:00:00.000000Z]
 
-      # Jul 3 03:00Z = Jul 2 23:00 EDT: previous cycle
-      completed_job(~U[2026-07-03 03:00:00.000000Z])
-      refute ImportWorker.completed_this_cycle?(now)
+      completed_job(DateTime.add(now, -600, :second), %{"skipped" => "fresh"})
+      refute ImportWorker.fresh?(now)
+
+      completed_job(DateTime.add(now, -300, :second))
+      assert ImportWorker.fresh?(now)
     end
 
     test "only completed jobs count" do
@@ -74,19 +78,19 @@ defmodule Rinshan.Records.Sheets.ImportWorkerTest do
       |> Ecto.Changeset.change(state: "available", completed_at: nil)
       |> Repo.update!()
 
-      refute ImportWorker.completed_this_cycle?(now)
+      refute ImportWorker.fresh?(now)
     end
 
     test "other workers' completions are ignored" do
       %Job{worker: "SomeOtherWorker", state: "completed", completed_at: DateTime.utc_now()}
       |> Repo.insert!()
 
-      refute ImportWorker.completed_this_cycle?()
+      refute ImportWorker.fresh?()
     end
   end
 
   describe "perform" do
-    test "ungated jobs always run and report the summary" do
+    test "ungated jobs always run, report the summary, and extend the chain" do
       assert {:ok, result} = perform_job(ImportWorker, %{})
 
       assert result == %{
@@ -96,20 +100,60 @@ defmodule Rinshan.Records.Sheets.ImportWorkerTest do
                games_failed: 0,
                rating_refreshes: []
              }
+
+      assert [next] = all_enqueued(worker: ImportWorker)
+      assert next.args == %{"gated" => true}
+      assert "chain" in next.tags
+      assert DateTime.compare(next.scheduled_at, DateTime.utc_now()) == :gt
     end
 
-    test "gated jobs skip once the current cycle (since 6pm ET) ran" do
+    test "gated jobs skip while the data is fresh" do
       completed_job(DateTime.utc_now())
 
-      assert {:ok, %{skipped: :already_imported_this_cycle}} =
-               perform_job(ImportWorker, %{"gated" => true})
+      assert {:ok, %{skipped: :fresh}} = perform_job(ImportWorker, %{"gated" => true})
+
+      # skipping still keeps the timer chain alive
+      assert [next] = all_enqueued(worker: ImportWorker)
+      assert "chain" in next.tags
     end
 
-    test "gated jobs run when the last completion predates the cycle" do
-      completed_job(~U[2026-07-01 02:00:00.000000Z])
+    test "gated jobs run when the last completion is outside the window" do
+      completed_job(DateTime.add(DateTime.utc_now(), -2 * 3600, :second))
 
       assert {:ok, result} = perform_job(ImportWorker, %{"gated" => true})
       refute Map.has_key?(result, :skipped)
+    end
+
+    test "a completed run broadcasts so open LiveViews re-render" do
+      Phoenix.PubSub.subscribe(Rinshan.PubSub, "sheets:imported")
+
+      assert {:ok, _} = perform_job(ImportWorker, %{})
+      assert_receive ImportWorker
+    end
+
+    test "skipped runs broadcast nothing" do
+      Phoenix.PubSub.subscribe(Rinshan.PubSub, "sheets:imported")
+      completed_job(DateTime.utc_now())
+
+      assert {:ok, %{skipped: :fresh}} = perform_job(ImportWorker, %{"gated" => true})
+      refute_receive ImportWorker, 250
+    end
+
+    test "skipped ticks stamp their row so the chain can still import later" do
+      # a real sync just completed, so the next gated tick will skip...
+      completed_job(DateTime.utc_now())
+
+      {:ok, tick} = Oban.insert(ImportWorker.new(%{"gated" => true}))
+      assert {:ok, %{skipped: :fresh}} = ImportWorker.perform(tick)
+      assert Repo.reload(tick).meta["skipped"] == "fresh"
+
+      # ...and once that sync ages out of the window, fresh? sees the marked
+      # skip as no sync at all, so the following tick imports for real
+      w = ImportWorker.refresh_window_seconds()
+      aged = DateTime.add(DateTime.utc_now(), -(w + 60), :second)
+      Repo.update_all(from(j in Job, where: true), set: [completed_at: aged])
+
+      refute ImportWorker.fresh?()
     end
 
     test "missing service-account credentials cancel the job with a pointer" do
@@ -127,6 +171,12 @@ defmodule Rinshan.Records.Sheets.ImportWorkerTest do
 
       assert Repo.aggregate(Game, :count) == 0
       assert Records.list_leaderboards() |> length() == 1
+
+      # cancels keep the chain alive, on a retry window shorter than the
+      # refresh window so a credential fix recovers while the machine lives
+      assert [next] = all_enqueued(worker: ImportWorker)
+      due = DateTime.diff(next.scheduled_at, DateTime.utc_now(), :second)
+      assert due > 0 and due < ImportWorker.refresh_window_seconds()
     end
 
     test "configured GSS degrades per-board read failures to a clean run" do
@@ -156,16 +206,8 @@ defmodule Rinshan.Records.Sheets.ImportWorkerTest do
       assert to_string(ImportWorker.__opts__()[:queue]) == "imports"
     end
 
-    test "crontab schedules a gated tick, not a wall-clock run" do
-      crontab =
-        :rinshan
-        |> Application.fetch_env!(Oban)
-        |> Keyword.fetch!(:cron)
-        |> Keyword.fetch!(:crontab)
-
-      assert [{expr, ImportWorker, opts}] = crontab
-      assert expr == "*/15 * * * *"
-      assert Keyword.get(opts, :args) == %{"gated" => true}
+    test "no in-app cron: the chain and the nightly floor are the schedulers" do
+      refute Keyword.has_key?(Application.fetch_env!(:rinshan, Oban), :cron)
     end
   end
 

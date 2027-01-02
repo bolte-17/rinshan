@@ -4,6 +4,7 @@ defmodule RinshanWeb.LeaderboardLive.Index do
   import RinshanWeb.GameLive.Components
 
   alias Rinshan.Records
+  alias Rinshan.Records.Sheets.ImportWorker
 
   @impl true
   def render(assigns) do
@@ -118,15 +119,34 @@ defmodule RinshanWeb.LeaderboardLive.Index do
 
   @impl true
   def mount(_params, _session, socket) do
-    leaderboards = Records.list_leaderboards()
+    # the import chain broadcasts when it lands; re-render open boards.
+    # no mount-time freshness ping — a gone-due chain row already runs
+    # within seconds of any boot or resume (see ImportWorker)
+    if connected?(socket), do: Phoenix.PubSub.subscribe(Rinshan.PubSub, "sheets:imported")
 
     socket
     |> assign(
       page_title: "Leaderboards",
-      leaderboards: leaderboards
+      leaderboards: Records.list_leaderboards(),
+      leaderboard: nil,
+      table_size: nil
     )
     |> ok()
   end
+
+  @impl true
+  def handle_info(ImportWorker, socket) do
+    {:noreply, reload_board(socket)}
+  end
+
+  # re-query the board after a background import without resetting the
+  # user's expand toggle or table choice
+  defp reload_board(%{assigns: %{leaderboard: leaderboard, table_size: table_size}} = socket)
+       when not is_nil(leaderboard) and not is_nil(table_size) do
+    load_board(socket, leaderboard, table_size, keep_expanded: true)
+  end
+
+  defp reload_board(socket), do: socket
 
   @impl true
   def handle_params(unsigned_params, _uri, %{assigns: %{leaderboards: leaderboards}} = socket) do
@@ -140,16 +160,24 @@ defmodule RinshanWeb.LeaderboardLive.Index do
         leaderboards
         |> Enum.find(hd(leaderboards), &(slug(&1) == unsigned_params["leaderboard_slug"]))
 
-      yonma = Records.get_leaderboard_rankings(leaderboard, 4)
-      sanma = Records.get_leaderboard_rankings(leaderboard, 3)
       table_size = parse_table_size(unsigned_params["table"])
 
+      socket
+      |> load_board(leaderboard, table_size)
+      |> noreply
+    end
+  end
+
+  defp load_board(socket, leaderboard, table_size, opts \\ []) do
+    yonma = Records.get_leaderboard_rankings(leaderboard, 4)
+    sanma = Records.get_leaderboard_rankings(leaderboard, 3)
+
+    socket =
       socket
       |> assign(
         leaderboard: leaderboard,
         table_size: table_size,
         rankings_totals: %{4 => length(yonma), 3 => length(sanma)},
-        rankings_expanded: false,
         meta_tags: build_meta_tags(leaderboard, yonma, sanma)
       )
       |> stream(:yonma, yonma, reset: true)
@@ -159,8 +187,8 @@ defmodule RinshanWeb.LeaderboardLive.Index do
         Records.get_leaderboard_games(leaderboard, player_count: table_size),
         reset: true
       )
-      |> noreply
-    end
+
+    unless opts[:keep_expanded], do: assign(socket, :rankings_expanded, false), else: socket
   end
 
   @top_players 5

@@ -181,25 +181,65 @@ are actually written (older tests mostly avoided `LazyHTML` directly).
 ## Oban
 
 Added 2026-12-31 for rating cascade jobs (`RefreshWorker`, queue
-`:ratings`). **Gated cron tick**: a `*/15 * * * *` crontab entry (`config.exs`)
-enqueues `ImportWorker` with `args: %{"gated" => true}`, and the worker
-no-ops if a completed `ImportWorker` job already finished within the
-current cycle — since the most recent **6pm Eastern**, because records
-get keyed 1-6pm and evening players should see that day's entries
-(checked against `oban_jobs` itself, pruner keeps 7 days, so no extra
-state table exists). `ImportBootTick` (supervision child) also enqueues a
-gated tick ~15s after **every boot**, deduplicated within a 60s window.
+`:ratings`). The 2027-01 refresh design is a **durable timer chain with an
+external floor**, three pieces, none substitutable for another:
 
-Why not `0 9 * * *`: the Fly deployment uses scale-to-zero
-(`min_machines_running = 0`), the proxy stops a lone idle machine within
-a few minutes, and background work is not load — a wall-clock entry would
-fire only if some request kept the machine alive exactly at that minute.
-Now *any* visitor (even one who bounces immediately) schedules the day's
-import, and the durable job row drains on whatever boot follows if the
-machine dies first. Zero-traffic days import nothing, consistent with
-nothing being read. Ungated `ImportWorker` inserts and the
-`mix rinshan.import_sheets` task force immediate runs. The `imports`
-queue is concurrency 1, so runs never overlap on a node.
+- **Chain (the ticker)**: every gated `ImportWorker` run (`args:
+  %{"gated" => true}`) re-enqueues the next gated tick — ~30 minutes out
+  (`refresh_window_seconds/0`), 5 minutes after a credentials cancel. A
+  gated tick syncs only when the last *real* completion is inside the
+  window; skip-completions self-mark `meta.skipped` and are excluded from
+  that check, or the chain's no-op ticks would keep the gate shut forever.
+  The scheduled row is just an `oban_jobs` record, so the chain ticks
+  while the machine is awake and a row gone due during downtime executes
+  seconds after the next boot *or resume* — wake-time freshness needs no
+  request-path probing, and `scheduled` rows are never pruned. Extra
+  ticks from boots, the floor call, or manual runs coalesce into the
+  pending row (unique on args, 60s window); duplicate chains that slip
+  through re-merge on the next insert.
+- **Floor (the wall clock)**: `.github/workflows/nightly-import.yml` POSTs
+  `/api/imports` (bearer `RINSHAN_API_TOKEN`) at 6:07pm ET (both DST
+  variants). A down machine cannot execute a due row, so on zero-visitor
+  days this alone guarantees the 1-6pm keying window lands before evening
+  players look. A red run plus no completed import by the next evening is
+  the alarm for a broken token or deploy.
+- **Boot tick (the seed)**: `ImportBootTick` (~15s after cold boot)
+  covers chains lost before the design settled — first deploy, exhausted
+  retries then pruned rows. Its tick joins the pending chain when one
+  exists.
+
+Why no `:cron` crontab (removed from `config.exs`): OSS `Oban.Cron` has
+**no catch-up at all** — no persisted slot state, ticks missed during
+downtime are simply gone (verified in deps at 2.24.3; "guaranteed"
+rescheduling is Oban Pro only) — and under `auto_stop_machines =
+'suspend'` proxy resumes are *not* boots, so boot ticks don't fire for
+them either while the cron timer evaluates against a guest clock that
+lags until NTP re-syncs. A due job row is the correct primitive: durable,
+evaluated whenever the VM next runs. **Revisit if** tempted to "fix"
+missed in-app ticks by assuming they recover — they don't.
+
+Consequences, accepted: while visitors keep the machine up, boards trail
+the sheet by ≤ the chain window; on days nobody visits, by until the
+6:07pm floor. Oban retries are themselves durable scheduled rows, so a
+crashed perform keeps the chain alive without special handling. The
+`imports` queue is concurrency 1, so runs never overlap on a node.
+Completed runs broadcast `ImportWorker` on PubSub topic
+`"sheets:imported"`; `LeaderboardLive.Index` subscribes on connect and
+re-queries open boards (preserving expand/table state) — the only
+subscriber; **Revisit if** adding PubSub consumers.
+
+- **Revisit if** an always-on machine ever makes idle polling expensive:
+  `perform/1` already sees the sync summary, so stretching the next delay
+  after consecutive zero-change ticks (30m → 2h cap, reset on change)
+  fits in one function. Likely not worth it — the machine is only awake
+  because traffic arrived recently, so uptime already tracks demand.
+- **Revisit if** the window should shrink or boards should sync
+  individually: a Drive `files.get?fields=modifiedTime` probe (Req +
+  GSS's existing token path) is one cheap call per spreadsheet; storing
+  a per-board last-seen value lets `sync_all` skip unchanged boards.
+  Caveats: file-level granularity (boards sharing one workbook refresh as
+  a unit) and the probe must fail open — metadata errors mean sync
+  anyway, never skip.
 
 ## CI and deploy gating
 
@@ -227,6 +267,39 @@ production site**. Prefer incremental migrations over destructive DB resets,
 though pre-cutover a clean reset is easy to recreate from Sheets/seeds and isn't
 a big headache. **Revisit if** after go-live: once `qcriichi.com` is live, a DB
 reset stops being a cheap option.
+
+### Cold starts (Fly autostop)
+
+Measured 2027-01-01 (shared-cpu 1x / 512mb, `iad`, from a residential
+upstream; treat absolute values as ballpark):
+
+| state | `/` | `/leaderboards` (follows redirect) |
+| --- | --- | --- |
+| cold boot (~6 min idle) | **4.7–5.3s** | cold-boot path ~2.1s once the machine is up |
+| warm | 0.16s | 0.69–0.91s |
+
+- Boot, not the database, is the dominant cold cost: the first DB query
+  after a **Neon** sleep (it scales to zero too, ~5 min idle) adds ~1.4s
+  on top of a booted machine; a cold visitor hitting a page that queries
+  pays boot + wake before any HTML.
+- `fly.toml` uses `auto_stop_machines = 'suspend'`: resumed in a few
+  hundred ms instead of re-booting, and suspended machines bill as
+  stopped ones (storage only). This machine (512mb, no swap/schedule)
+  meets the current suspend requirements. Resume is still *best-effort* —
+  after deploys, host migrations, or if Fly can't snapshot, it degrades to
+  a plain boot — so don't remove code paths that assume a cold start.
+  **Revisit if** resume misbehaves (check `fly machine status` for
+  `suspended` between visits); worst case it's a config revert to `'stop'`
+  with no other change needed.
+- **Revisit if** cold starts still dominate the first impression: the
+  reserved next step is Cloudflare in front of `qcriichi.com` at cutover
+  (Cache Rules on the static `PageController` routes + `cache-control:
+  public, s-maxage` there, after auditing those responses never write a
+  session cookie). A pre-rendered static shell (Pages/Workers, Phoenix on
+  a subdomain) is the bigger, higher-drift-risk variant — hold both; the
+  nightly-import cron's POST to `/api/imports` already warms boot + pool +
+  Neon at 6:07pm ET, which is when the club's Discord-shaped traffic
+  spikes.
 
 ## Go-live (`qcriichi.com` cutover)
 

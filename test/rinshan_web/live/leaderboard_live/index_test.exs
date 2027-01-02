@@ -6,6 +6,7 @@ defmodule RinshanWeb.LeaderboardLive.IndexTest do
 
   alias Rinshan.Records
   alias Rinshan.Records.Ratings
+  alias Rinshan.Records.Sheets.ImportWorker
   alias Rinshan.RecordsFixtures
 
   defp score(tag, rank, seat, points) do
@@ -682,6 +683,19 @@ defmodule RinshanWeb.LeaderboardLive.IndexTest do
     |> LazyHTML.filter(selector)
     |> LazyHTML.attribute("content")
     |> List.first()
+  end
+
+  test "re-renders an open board when an import lands", %{conn: conn} do
+    club = RecordsFixtures.leaderboard_fixture(%{name: "Club Refresh", year: 2027})
+
+    {:ok, view, html} = live(conn, ~p"/leaderboards/#{Recase.to_kebab(club.name)}")
+    refute html =~ "alpha"
+
+    # shared sandbox: the LiveView's re-query sees games written here
+    record_game(club, ~U[2027-04-01 19:00:00Z])
+    Phoenix.PubSub.broadcast(Rinshan.PubSub, "sheets:imported", ImportWorker)
+
+    assert render(view) =~ "alpha"
   end
 
   defp record_tagged_game(leaderboard, played_at, prefix) do

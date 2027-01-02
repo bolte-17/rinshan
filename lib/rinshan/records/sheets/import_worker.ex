@@ -2,30 +2,40 @@ defmodule Rinshan.Records.Sheets.ImportWorker do
   @moduledoc """
   Oban worker running the full Google Sheets import (`Import.sync_all/1`).
 
-  Scheduled as a gated `:cron` tick (`*/15 * * * *`, `args: %{"gated" =>
-  true}`) rather than at a fixed hour, because the Fly deployment scales
-  to zero: a wall-clock entry would only fire if some request happened to
-  wake the machine within that exact minute. Instead, every tick asks
-  "has the import completed within the current cycle already?" — the
-  cycle rolling over at **6pm Eastern**, since records get keyed in the
-  1-6pm window and evening visitors (during games) should see that
-  day's entries immediately. Days with no visitors import nothing, but
-  nobody sees a stale leaderboard either.
+  Refresh is a **durable timer chain, with a scheduled floor** — never a
+  wall-clock cron: the Fly deployment scales to zero, and OSS `Oban.Cron`
+  silently drops ticks missed while the machine is down. Instead, every
+  `perform/1` — run, skip, or cancel — re-enqueues the next gated tick
+  (`args: %{"gated" => true}`) `refresh_window_seconds/0` out (5 minutes
+  after a credentials cancel). The scheduled row is just a `oban_jobs`
+  record, so the chain behaves exactly right across lifecycle events:
+  it ticks while the machine is awake; a row gone due during downtime
+  executes on the next boot *or resume*, giving wake-time freshness
+  without any mount-time probing; and extra ticks from boots, the
+  nightly floor call, or manual runs coalesce into the pending row.
+  Completed runs broadcast `__MODULE__` on the `"sheets:imported"` PubSub
+  topic so open LiveViews re-render without a reload.
 
-  Jobs enqueued **without** the `gated` flag (e.g. by hand) always run.
-  The guard reads `oban_jobs` itself — completed rows survive 7 days under
-  the pruner config, so no extra state table is needed.
+  The chain cannot fire on a down machine, so zero-visitor days would
+  otherwise import nothing: `.github/workflows/nightly-import.yml` POSTs
+  `/api/imports` just after 6pm Eastern, since records get keyed in the
+  1-6pm window and evening players should see them during games.
+
+  Jobs enqueued **without** the `gated` flag (e.g. by hand) always sync,
+  but still extend the chain. The guard reads `oban_jobs` itself (ignoring
+  skip-completions, so no-op ticks never keep the gate shut) — completed
+  rows survive 7 days under the pruner config, so no extra state table is
+  needed. Scheduled rows are never pruned, so a healthy
+  chain is permanent; if a misconfig exhausts retries and the row is
+  discarded, `ImportBootTick` and the nightly call re-seed it.
 
   Before anything runs, jobs **cancel** (rather than complete) when any
   leaderboard references Sheets but GSS has no service-account credentials —
   a misconfigured deploy surfaces as a cancelled job pointing at
   `docs/secrets.md`, never as a clean-looking run that imported nothing.
-  Cancels don't trip the cycle gate, so the next tick retries once
-  credentials exist.
-
-  `Rinshan.Records.Sheets.ImportBootTick` additionally enqueues one
-  gated tick on every application boot, so waking the scale-to-zero
-  server imports without waiting for a cron boundary.
+  Cancels don't trip the freshness gate, and the cancel branch still
+  extends the chain (5 minutes out), so the retry happens once
+  credentials exist even on an otherwise idle machine.
 
   `sync_all/1` contains per-board sheet/DB failures as warnings, so this
   worker normally succeeds even when some workbooks are unreadable; only
@@ -45,9 +55,11 @@ defmodule Rinshan.Records.Sheets.ImportWorker do
   alias Rinshan.Records.Leaderboard
   alias Rinshan.Records.Sheets.Import
 
-  @timezone "America/New_York"
   @worker Enum.join(Module.split(__MODULE__), ".")
   @tick_coalesce_seconds 60
+  @refresh_window_minutes 30
+  @cancel_retry_seconds 300
+  @imported_topic "sheets:imported"
 
   @missing_credentials """
   Google Sheets credentials are not configured: set the GOOGLE_SERVICE_ACCOUNT_JSON \
@@ -56,10 +68,10 @@ defmodule Rinshan.Records.Sheets.ImportWorker do
   """
 
   @doc """
-  Enqueues a gated import tick (skips if the current cycle's run already
-  completed). Options: `:delay` (seconds, default 0) and `:tags`.
+  Enqueues a gated import tick (skips at perform time if the data is
+  already fresh). Options: `:delay` (seconds, default 0) and `:tags`.
   Identical ticks within a minute collapse to one job, covering boot
-  storms and cron/manual overlap.
+  storms and chain/floor/manual overlap.
   """
   @spec schedule_gated_tick(Keyword.t()) :: {:ok, Oban.Job.t() | nil} | {:error, term()}
   def schedule_gated_tick(opts \\ []) do
@@ -79,19 +91,32 @@ defmodule Rinshan.Records.Sheets.ImportWorker do
     Oban.insert(__MODULE__.new(%{"gated" => true}, job_opts))
   end
 
+  @doc """
+  The rolling freshness window in **seconds**: reads inside it never
+  trigger a re-import. Tuning this trades Sheets/DB churn against how
+  current busy boards feel.
+  """
+  @spec refresh_window_seconds() :: pos_integer()
+  def refresh_window_seconds, do: @refresh_window_minutes * 60
+
   @impl true
-  def perform(%Oban.Job{args: args}) do
+  def perform(%Oban.Job{args: args} = job) do
     cond do
       sheets_pending?() && !gss_configured?() ->
         Logger.error("[Sheets.Import] #{@missing_credentials}")
+        extend_chain(@cancel_retry_seconds)
         {:cancel, @missing_credentials}
 
-      Map.get(args, "gated") && completed_this_cycle?() ->
-        {:ok, %{skipped: :already_imported_this_cycle}}
+      Map.get(args, "gated") && fresh?() ->
+        mark_skipped(job)
+        extend_chain(refresh_window_seconds())
+        {:ok, %{skipped: :fresh}}
 
       true ->
         summary = Import.sync_all([])
         Logger.info("[Sheets.Import] run complete: #{summarize(summary)}")
+        Phoenix.PubSub.broadcast(Rinshan.PubSub, @imported_topic, __MODULE__)
+        extend_chain(refresh_window_seconds())
 
         {:ok,
          %{
@@ -104,6 +129,37 @@ defmodule Rinshan.Records.Sheets.ImportWorker do
     end
   end
 
+  # The chain: every completed perform leaves exactly one pending future
+  # tick behind. A crash before this line is still chain-safe — Oban
+  # retries are themselves durable scheduled rows for the same job.
+  defp extend_chain(delay_seconds) do
+    case schedule_gated_tick(delay: delay_seconds, tags: ["chain"]) do
+      {:ok, _job} ->
+        :ok
+
+      {:error, reason} ->
+        # a dead repo means this perform could not have succeeded anyway;
+        # boot ticks and the nightly call re-seed the chain
+        Logger.warning("[Sheets.Import] chain re-enqueue failed: #{inspect(reason)}")
+        :ok
+    end
+  end
+
+  # Skip-completions would otherwise satisfy fresh?() forever (Oban's
+  # scheduler ticks are rows too); stamp meta so the gate only sees syncs.
+  # Safe to merge-and-write wholesale: nothing else mutates a tick's meta
+  # between insert and completion.
+  defp mark_skipped(%Oban.Job{id: nil}), do: :ok
+
+  defp mark_skipped(%Oban.Job{id: id} = job) do
+    Repo.update_all(
+      from(j in Job, where: j.id == ^id),
+      set: [meta: Map.put(job.meta || %{}, "skipped", "fresh")]
+    )
+
+    :ok
+  end
+
   defp sheets_pending? do
     Repo.exists?(from(l in Leaderboard, where: not is_nil(l.sheets_id)))
   end
@@ -112,35 +168,22 @@ defmodule Rinshan.Records.Sheets.ImportWorker do
   defp gss_configured?, do: GSS.Auth.configured?()
 
   @doc """
-  Whether a completed `ImportWorker` job finished within the current
-  import cycle — i.e. since the most recent 6pm Eastern. `now` is
-  injectable for deterministic tests.
+  Whether an `ImportWorker` run completed within the refresh window.
+  Rows whose perform self-marked `meta.skipped` are excluded — otherwise
+  the chain's own no-op ticks would keep the gate shut forever.
+  `now` is injectable for deterministic tests.
   """
-  @spec completed_this_cycle?(DateTime.t()) :: boolean()
-  def completed_this_cycle?(now \\ DateTime.utc_now()) do
+  @spec fresh?(DateTime.t()) :: boolean()
+  def fresh?(now \\ DateTime.utc_now()) do
+    threshold = DateTime.add(now, -@refresh_window_minutes, :minute)
+
     Job
     |> where([j], j.worker == ^@worker)
     |> where([j], j.state == "completed")
-    |> where([j], j.completed_at >= ^cycle_boundary(now))
+    |> where([j], fragment("(? ->> 'skipped') is null", j.meta))
+    |> where([j], j.completed_at >= ^threshold)
     |> Repo.exists?()
   end
-
-  defp cycle_boundary(now) do
-    {:ok, et_now} = DateTime.shift_zone(now, @timezone)
-    today = DateTime.new!(DateTime.to_date(et_now), cycle_clock(), @timezone)
-
-    if DateTime.compare(et_now, today) == :lt do
-      DateTime.new!(Date.add(DateTime.to_date(et_now), -1), cycle_clock(), @timezone)
-    else
-      today
-    end
-  end
-
-  defp cycle_clock, do: ~T[18:00:00.000000]
-
-  # Cycle rolls over at 6pm Eastern: records are keyed in the 1-6pm window,
-  # so evening visitors (during games) see the fresh day without waiting
-  # for tomorrow's boundary. 6am ET DST transitions keep 18:00 well-defined.
 
   defp summarize(summary) do
     "players created=#{summary.players.players_created} updated=#{summary.players.players_updated} | " <>

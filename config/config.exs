@@ -8,15 +8,12 @@
 import Config
 
 # Oban: persistent jobs for OpenSkill rating refreshes (see Rinshan.Records.Ratings)
+# No :cron — Sheets import refresh is read-triggered with an external daily
+# floor (see the Oban section of docs/dev-notes.md), never a wall-clock tick.
 config :rinshan, Oban,
   repo: Rinshan.Repo,
   queues: [ratings: 1, imports: 1],
-  pruner: [max_age: {7, :day}],
-  cron: [
-    crontab: [
-      {"*/15 * * * *", Rinshan.Records.Sheets.ImportWorker, args: %{"gated" => true}}
-    ]
-  ]
+  pruner: [max_age: {7, :day}]
 
 config :rinshan,
   ecto_repos: [Rinshan.Repo],

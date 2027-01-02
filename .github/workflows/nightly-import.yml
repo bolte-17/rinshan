@@ -1,0 +1,44 @@
+# Daily floor for the Sheets import. The real scheduler is the durable
+# ImportWorker chain (every run re-enqueues the next gated tick — see the
+# "Oban" section of docs/dev-notes.md), but a scheduled row cannot fire on a
+# scale-to-zero machine, so this workflow guarantees the day's import lands
+# just after the 6pm Eastern close of the 1-6pm keying window, when evening
+# players want it, even if nobody visits.
+#
+# One authenticated POST to /api/imports enqueues a gated tick: a no-op if
+# the chain already synced within its freshness window, otherwise the full
+# import. The request also warms the Fly machine, the connection pool, and
+# Neon as a side effect.
+#
+# GitHub cron is UTC-only, so both DST variants are listed; the out-of-season
+# entry lands an hour off and is equally harmless (the sheet is static 6pm to
+# 1pm anyway). A red run plus no completed import by the next evening is the
+# alarm for a broken token or deploy.
+#
+# The URL stays the stable fly.dev hostname across the qcriichi.com cutover,
+# and RINSHAN_API_TOKEN is the same bearer token the game-submission API uses
+# (see docs/secrets.md).
+name: Nightly import
+
+on:
+  schedule:
+    - cron: "7 22 * * *" # 6:07pm Eastern during EDT
+    - cron: "7 23 * * *" # 6:07pm Eastern during EST
+  workflow_dispatch: # manual trigger / re-run
+
+permissions: {}
+
+jobs:
+  trigger:
+    name: Enqueue gated Sheets import
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: POST /api/imports
+        run: |
+          curl -sS --fail-with-body --max-time 60 \
+            --retry 3 --retry-delay 30 --retry-all-errors --retry-connrefused \
+            -X POST \
+            -H "Authorization: Bearer ${{ secrets.RINSHAN_API_TOKEN }}" \
+            -H "accept: application/json" \
+            https://rinshan.fly.dev/api/imports
